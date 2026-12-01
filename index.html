@@ -3,94 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CodeRace 3D - Aprenda Programação na Pista</title>
-  <link rel="stylesheet" href="src/styles/style.css" />
+  <title>CodeRace 3D — Street Telemetry Edition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    html, body, #root { width: 100%; height: 100%; background: #050811; color: #f8fafc; overflow: hidden; }
+  </style>
   <script type="importmap">
     {
       "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
         "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
       }
     }
   </script>
 </head>
 <body>
-  <!-- Tela Inicial -->
-  <section id="tela-menu" class="tela ativa">
-    <div class="menu-card">
-      <span class="badge-temporada">ENGINE 3D WEBGL • 22 CORREDORES</span>
-      <h1>CODE<span>RACE</span>: VELOZES 3D</h1>
-      <p>Desvie de armadilhas com <strong>A / D</strong> (ou setas), pegue caixas surpresa (<strong>E</strong> para usar item) e responda desafios de programação para disparar o <strong>Nitro</strong> (<strong>Espaço</strong>)!</p>
-      <button id="btn-iniciar" class="btn-principal">LIGAR MOTOR 3D</button>
-    </div>
-  </section>
-  <!-- Tela Principal do Jogo -->
-  <section id="tela-jogo" class="tela">
-    <!-- Painel de Telemetria (HUD) -->
-    <header class="hud-cockpit">
-      <div class="telemetria-box">
-        <span class="label">POSIÇÃO</span>
-        <div class="valor-posicao"><strong id="placar-posicao">1º</strong> <small>/ 22</small></div>
-        <span class="sub-info"><span id="velocimetro">0</span> km/h</span>
-      </div>
-      <div class="telemetria-box nitro-box">
-        <div class="nitro-header">
-          <span class="label">PRESSÃO DE NITRO (N₂O)</span>
-          <span id="texto-nitro" class="nitro-pct">0%</span>
-        </div>
-        <div class="barra-nitro-container">
-          <div id="barra-nitro-preenchimento" class="barra-nitro-preenchimento"></div>
-        </div>
-        <button id="btn-usar-nitro" class="btn-nitro" disabled>INJETAR NITRO [ESPAÇO]</button>
-      </div>
-      <div class="telemetria-box item-box">
-        <span class="label">ITEM [TECLA E]</span>
-        <button id="btn-usar-item" class="slot-item" disabled title="Clique ou aperte E para usar">
-          <span id="item-icone">📦</span>
-          <small id="item-nome">Vazio</small>
-        </button>
-      </div>
-    </header>
-    <!-- Barra de Progresso até a Linha de Chegada -->
-    <div class="progresso-corrida-wrapper">
-      <span id="texto-km">0.00 / 3.00 km</span>
-      <div class="progresso-trilha">
-        <div id="barra-distancia" class="progresso-preenchimento"></div>
-      </div>
-      <span>🏁 CHEGADA</span>
-    </div>
-    <!-- Container 3D Three.js -->
-    <main id="area-pista" class="viewport-3d">
-      <div id="cena-3d-container"></div>
-      <div id="overlay-largada" class="overlay-largada">3</div>
-      <div id="alerta-turbo" class="alerta-turbo">🔥 NITRO ATIVADO! 🔥</div>
-      <div id="alerta-status" class="alerta-status"></div>
-      <div class="controles-dica">⬅️ [A / ◀] Faixa Esquerda • [D / ▶] Faixa Direita • [E] Usar Item • [ESPAÇO] Nitro ➡️</div>
-    </main>
-    <!-- Terminal de Perguntas (Quiz) -->
-    <aside id="modal-quiz" class="modal-quiz">
-      <div class="quiz-topo">
-        <span class="tag-desafio">DESAFIO DE PROGRAMAÇÃO</span>
-        <span id="contador-questao">Questão 1</span>
-      </div>
-      <h2 id="quiz-pergunta">Carregando pergunta...</h2>
-      <div id="quiz-alternativas" class="alternativas"></div>
-      <p id="quiz-feedback" class="feedback-msg"></p>
-    </aside>
-  </section>
-  <!-- Tela Final / Ranking -->
-  <section id="tela-final" class="tela">
-    <div class="menu-card">
-      <span class="badge-temporada">BANDEIRA QUADRICULADA</span>
-      <h2 id="titulo-resultado">Fim de Corrida!</h2>
-      <div class="ranking-resumo">
-        <p>Colocação Final: <strong id="final-posicao">1º</strong> de 22</p>
-        <p>Tempo de Prova: <strong id="final-tempo">0s</strong></p>
-        <p>Acertos no Quiz: <strong id="final-acertos">0</strong></p>
-        <p>Pontuação Total: <strong id="pontuacao-final">0</strong> pts</p>
-      </div>
-      <button id="btn-reiniciar" class="btn-principal">CORRER NOVAMENTE</button>
-    </div>
-  </section>
-  <script type="module" src="src/components/main.js"></script>
+  <div id="root"></div>
+  <script type="module" src="./src/components/main.js"></script>
 </body>
 </html>
