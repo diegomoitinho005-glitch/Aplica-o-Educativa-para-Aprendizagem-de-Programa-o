@@ -3,48 +3,125 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CodeRace - Aprenda Programação Correndo</title>
+  <title>CodeRace GT - Aprenda Programação na Pista</title>
   <link rel="stylesheet" href="src/styles/style.css" />
 </head>
 <body>
+  <!-- Tela Inicial -->
   <section id="tela-menu" class="tela ativa">
-    <h1>CodeRace</h1>
-    <p>Responda perguntas de programação, carregue o Nitro e vença a corrida!</p>
-    <button id="btn-iniciar">Iniciar Corrida</button>
+    <div class="menu-card">
+      <span class="badge-temporada">TEMPORADA 2026 • MODO TURBO</span>
+      <h1>CODE<span>RACE</span> GT</h1>
+      <p>Domine a lógica de programação em alta velocidade. Cada resposta certa injeta pressão no sistema de <strong>Nitro</strong>.</p>
+      <button id="btn-iniciar" class="btn-principal">LIGAR MOTOR E CORRER</button>
+    </div>
   </section>
 
+  <!-- Tela Principal do Jogo -->
   <section id="tela-jogo" class="tela">
-    <header class="hud">
-      <div class="hud-item">
-        <span>Nitro:</span>
+    <!-- Painel de Telemetria (HUD) -->
+    <header class="hud-cockpit">
+      <div class="telemetria-box">
+        <span class="label">VELOCIDADE</span>
+        <div class="valor-velocidade"><strong id="velocimetro">120</strong> <small>km/h</small></div>
+      </div>
+
+      <div class="telemetria-box nitro-box">
+        <div class="nitro-header">
+          <span class="label">PRESSÃO DE NITRO (N₂O)</span>
+          <span id="texto-nitro" class="nitro-pct">0%</span>
+        </div>
         <div class="barra-nitro-container">
           <div id="barra-nitro-preenchimento" class="barra-nitro-preenchimento"></div>
         </div>
-        <span id="texto-nitro">0%</span>
+        <button id="btn-usar-nitro" class="btn-nitro" disabled>INJETAR NITRO [ESPAÇO]</button>
       </div>
-      <div class="hud-item">
-        <button id="btn-usar-nitro" disabled>Ativar Nitro (ESPAÇO)</button>
-      </div>
-      <div class="hud-item">
-        <span>Pontos: <strong id="placar-pontos">0</strong></span>
+
+      <div class="telemetria-box">
+        <span class="label">PONTUAÇÃO</span>
+        <div class="valor-pontos"><strong id="placar-pontos">0</strong></div>
       </div>
     </header>
 
+    <!-- Barra de Progresso até a Linha de Chegada -->
+    <div class="progresso-corrida-wrapper">
+      <span>LARGADA</span>
+      <div class="progresso-trilha">
+        <div id="barra-distancia" class="progresso-preenchimento"></div>
+      </div>
+      <span>🏁 CHEGADA</span>
+    </div>
+
+    <!-- Pista Realista -->
     <main id="area-pista" class="pista">
-      <div id="carro-jogador" class="carro">🏎️</div>
+      <div class="zebra zebra-topo"></div>
+      <div id="asfalto-linhas" class="asfalto-linhas"></div>
+      <div id="linha-chegada" class="linha-chegada"></div>
+
+      <!-- Carro Esportivo SVG -->
+      <div id="carro-jogador" class="carro-wrapper">
+        <div class="chamas-nitro">
+          <span class="chama c1"></span>
+          <span class="chama c2"></span>
+        </div>
+        <svg viewBox="0 0 220 90" class="carro-svg" xmlns="http://www.w3.org/2000/svg">
+          <!-- Sombra no asfalto -->
+          <ellipse cx="110" cy="78" rx="95" ry="9" fill="rgba(0,0,0,0.65)" />
+          <!-- Aerofólio traseiro -->
+          <path d="M18 32 L38 32 L44 46 L22 46 Z" fill="#111" />
+          <rect x="12" y="27" width="28" height="6" rx="2" fill="#e53935" />
+          <!-- Carroceria principal -->
+          <path d="M24 58 L30 42 L68 38 L95 22 L148 22 L178 40 L206 46 C212 48 214 54 210 60 L195 64 L30 64 Z" fill="url(#pinturaCarro)" stroke="#ff8a80" stroke-width="1.5"/>
+          <!-- Vidros / Cabine -->
+          <path d="M76 38 L98 25 L142 25 L166 38 Z" fill="#0d1b2a" stroke="#4fc3f7" stroke-width="1"/>
+          <!-- Faixa esportiva -->
+          <path d="M32 52 L198 52 L194 56 L30 56 Z" fill="#ffffff" opacity="0.85"/>
+          <!-- Farol dianteiro + feixe de luz -->
+          <polygon points="205,47 220,42 220,56 205,53" fill="#fff59d" opacity="0.7"/>
+          <ellipse cx="204" cy="49" rx="4" ry="2.5" fill="#ffffff"/>
+          <!-- Lanterna traseira -->
+          <rect x="23" y="45" width="5" height="7" rx="1" fill="#ff1744"/>
+          <!-- Roda Traseira -->
+          <circle cx="62" cy="64" r="16" fill="#141414" stroke="#333" stroke-width="2"/>
+          <circle cx="62" cy="64" r="9" fill="#cfd8dc"/>
+          <circle cx="62" cy="64" r="4" fill="#e53935"/>
+          <!-- Roda Dianteira -->
+          <circle cx="166" cy="64" r="16" fill="#141414" stroke="#333" stroke-width="2"/>
+          <circle cx="166" cy="64" r="9" fill="#cfd8dc"/>
+          <circle cx="166" cy="64" r="4" fill="#e53935"/>
+          <defs>
+            <linearGradient id="pinturaCarro" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#b71c1c"/>
+              <stop offset="50%" stop-color="#e53935"/>
+              <stop offset="100%" stop-color="#ff5252"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+
+      <div class="zebra zebra-base"></div>
     </main>
 
+    <!-- Terminal de Perguntas (Quiz) -->
     <aside id="modal-quiz" class="modal-quiz">
+      <div class="quiz-topo">
+        <span class="tag-desafio">DESAFIO DE CÓDIGO</span>
+        <span id="contador-questao">Questão 1</span>
+      </div>
       <h2 id="quiz-pergunta">Carregando pergunta...</h2>
       <div id="quiz-alternativas" class="alternativas"></div>
-      <p id="quiz-feedback"></p>
+      <p id="quiz-feedback" class="feedback-msg"></p>
     </aside>
   </section>
 
+  <!-- Tela Final -->
   <section id="tela-final" class="tela">
-    <h2 id="titulo-resultado">Fim de Corrida!</h2>
-    <p>Pontuação final: <strong id="pontuacao-final">0</strong></p>
-    <button id="btn-reiniciar">Jogar Novamente</button>
+    <div class="menu-card">
+      <span class="badge-temporada">CORRIDA CONCLUÍDA</span>
+      <h2 id="titulo-resultado">Bandeira Quadriculada!</h2>
+      <p>Pontuação final: <strong id="pontuacao-final">0</strong> pts</p>
+      <button id="btn-reiniciar" class="btn-principal">CORRER NOVAMENTE</button>
+    </div>
   </section>
 
   <script type="module" src="src/components/main.js"></script>
