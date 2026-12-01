@@ -40,9 +40,7 @@ function carregarProximaPergunta() {
     exibirFeedbackQuiz(acertou);
     if (acertou) {
       const itemGanho = processarAcertoQuiz(35);
-      if (itemGanho) {
-        mostrarAlertaStatus(`Item obtido: ${itemGanho.icone} ${itemGanho.nome}!`);
-      }
+      if (itemGanho) mostrarAlertaStatus(`Item obtido: ${itemGanho.icone} ${itemGanho.nome}!`);
     } else {
       processarErroQuiz();
     }
@@ -69,9 +67,7 @@ function loopPrincipal() {
 function comecarJogo() {
   indicePergunta = 0;
   trocarTela("tela-jogo");
-  if (!motor3D) {
-    motor3D = new MotorPista3D("cena-3d-container");
-  }
+  if (!motor3D) motor3D = new MotorPista3D("cena-3d-container");
   carregarProximaPergunta();
   iniciarCorrida(() => mostrarAlertaStatus("🏁 LARGADA! Acelere respondendo o quiz!"));
   cancelAnimationFrame(animacaoId);
@@ -85,14 +81,10 @@ document.getElementById("btn-usar-item")?.addEventListener("click", () => {
   if (usado) mostrarAlertaStatus(`Usou: ${usado.icone} ${usado.nome}!`);
 });
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space") {
-    e.preventDefault();
-    ativarNitro();
-  } else if (e.code === "ArrowLeft" || e.code === "KeyA") {
-    mudarFaixaJogador(-1);
-  } else if (e.code === "ArrowRight" || e.code === "KeyD") {
-    mudarFaixaJogador(1);
-  } else if (e.code === "KeyE") {
+  if (e.code === "Space") { e.preventDefault(); ativarNitro(); }
+  else if (e.code === "ArrowLeft" || e.code === "KeyA") mudarFaixaJogador(-1);
+  else if (e.code === "ArrowRight" || e.code === "KeyD") mudarFaixaJogador(1);
+  else if (e.code === "KeyE") {
     const usado = usarItemJogador();
     if (usado) mostrarAlertaStatus(`Usou: ${usado.icone} ${usado.nome}!`);
   }

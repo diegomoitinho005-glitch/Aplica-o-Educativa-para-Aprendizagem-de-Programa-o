@@ -1,10 +1,10 @@
-import { SistemaNitro } from './nitro.js';
+﻿import { SistemaNitro } from './nitro.js';
 import { InventarioItens } from './itens.js';
 
 const nitro = new SistemaNitro();
 const inventario = new InventarioItens();
 
-// Os 5 áudios mapeados para assets/audio/
+// Os 5 Ã¡udios mapeados para assets/audio/
 const sons = {
     motor: new Audio('./assets/audio/motor.mp3'),
     nitro: new Audio('./assets/audio/nitro.mp3'),
@@ -27,10 +27,10 @@ let tempoInicio = null;
 let tempoAcumuladoMs = 0;
 let acertosNoQuiz = 0;
 let contagemLargada = null;
-const DISTANCIA_PISTA = 3000;
+const DISTANCIA_PISTA = 6000;
 const TOTAL_CORREDORES = 22;
 
-// Jogador (1º corredor)
+// Jogador (1Âº corredor)
 let jogador = {
     x: 0,
     faixa: 1,
@@ -40,7 +40,7 @@ let jogador = {
     protegido: false
 };
 
-// Gera 21 adversários (totalizando 22 corredores na pista)
+// Gera 21 adversÃ¡rios (totalizando 22 corredores na pista)
 const NOMES_BOTS = [
     'Buggy JS', 'Python Kart', 'Java Turbo', 'C++ Nitro', 'Rust Racer',
     'Go Speed', 'Ruby Drift', 'PHP Express', 'Swift Dash', 'Kotlin Jet',
@@ -76,7 +76,7 @@ let caixasPista = [];
 let armadilhasPista = [];
 
 // =========================================================================
-// FUNÇÕES PÚBLICAS (Para Diego e Clara chamarem na integração)
+// FUNÃ‡Ã•ES PÃšBLICAS (Para Diego e Clara chamarem na integraÃ§Ã£o)
 // =========================================================================
 
 export function iniciarCorrida(aoFinalizarContagem) {
@@ -210,7 +210,7 @@ export function usarItemJogador() {
 }
 
 // =========================================================================
-// LÓGICA INTERNA DA PISTA E RANKING
+// LÃ“GICA INTERNA DA PISTA E RANKING
 // =========================================================================
 
 function atordoarCorredor(corredor, duracaoMs = 2500) {

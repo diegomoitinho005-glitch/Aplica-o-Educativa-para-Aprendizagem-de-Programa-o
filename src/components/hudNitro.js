@@ -1,12 +1,12 @@
 ﻿export function atualizarHudCompleto(estado) {
-  const pctNitro = Math.max(0, Math.min(100, estado.nitro.carga));
+  const pct = Math.max(0, Math.min(100, estado.nitro.carga));
   const barra = document.getElementById("barra-nitro-preenchimento");
   const texto = document.getElementById("texto-nitro");
-  const botaoNitro = document.getElementById("btn-usar-nitro");
+  const btnNitro = document.getElementById("btn-usar-nitro");
   const viewport = document.getElementById("area-pista");
-  if (barra) barra.style.width = `${pctNitro}%`;
-  if (texto) texto.textContent = `${pctNitro}%`;
-  if (botaoNitro) botaoNitro.disabled = pctNitro < 100 || estado.nitro.ativo;
+  if (barra) barra.style.width = `${pct}%`;
+  if (texto) texto.textContent = `${pct}%`;
+  if (btnNitro) btnNitro.disabled = pct < 100 || estado.nitro.ativo;
   if (viewport) viewport.classList.toggle("turbo-ativo", estado.nitro.ativo);
   const elPos = document.getElementById("placar-posicao");
   const elVel = document.getElementById("velocimetro");
