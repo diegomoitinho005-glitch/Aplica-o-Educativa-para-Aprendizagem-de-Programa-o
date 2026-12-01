@@ -3,17 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CodeRace GT - Aprenda Programação na Pista</title>
+  <title>CodeRace 3D - Aprenda Programação na Pista</title>
   <link rel="stylesheet" href="src/styles/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
   <!-- Tela Inicial -->
   <section id="tela-menu" class="tela ativa">
     <div class="menu-card">
-      <span class="badge-temporada">TEMPORADA 2026 • MODO TURBO</span>
-      <h1>CODE<span>RACE</span> GT</h1>
-      <p>Domine a lógica de programação em alta velocidade. Cada resposta certa injeta pressão no sistema de <strong>Nitro</strong>.</p>
-      <button id="btn-iniciar" class="btn-principal">LIGAR MOTOR E CORRER</button>
+      <span class="badge-temporada">ENGINE 3D WEBGL • TEMPORADA 2026</span>
+      <h1>CODE<span>RACE</span> 3D</h1>
+      <p>Pilote um supercarro 3D em alta velocidade. Resolva desafios de programação para carregar o sistema de <strong>Nitro</strong>!</p>
+      <button id="btn-iniciar" class="btn-principal">LIGAR MOTOR 3D</button>
     </div>
   </section>
 
@@ -52,60 +59,16 @@
       <span>🏁 CHEGADA</span>
     </div>
 
-    <!-- Pista Realista -->
-    <main id="area-pista" class="pista">
-      <div class="zebra zebra-topo"></div>
-      <div id="asfalto-linhas" class="asfalto-linhas"></div>
-      <div id="linha-chegada" class="linha-chegada"></div>
-
-      <!-- Carro Esportivo SVG -->
-      <div id="carro-jogador" class="carro-wrapper">
-        <div class="chamas-nitro">
-          <span class="chama c1"></span>
-          <span class="chama c2"></span>
-        </div>
-        <svg viewBox="0 0 220 90" class="carro-svg" xmlns="http://www.w3.org/2000/svg">
-          <!-- Sombra no asfalto -->
-          <ellipse cx="110" cy="78" rx="95" ry="9" fill="rgba(0,0,0,0.65)" />
-          <!-- Aerofólio traseiro -->
-          <path d="M18 32 L38 32 L44 46 L22 46 Z" fill="#111" />
-          <rect x="12" y="27" width="28" height="6" rx="2" fill="#e53935" />
-          <!-- Carroceria principal -->
-          <path d="M24 58 L30 42 L68 38 L95 22 L148 22 L178 40 L206 46 C212 48 214 54 210 60 L195 64 L30 64 Z" fill="url(#pinturaCarro)" stroke="#ff8a80" stroke-width="1.5"/>
-          <!-- Vidros / Cabine -->
-          <path d="M76 38 L98 25 L142 25 L166 38 Z" fill="#0d1b2a" stroke="#4fc3f7" stroke-width="1"/>
-          <!-- Faixa esportiva -->
-          <path d="M32 52 L198 52 L194 56 L30 56 Z" fill="#ffffff" opacity="0.85"/>
-          <!-- Farol dianteiro + feixe de luz -->
-          <polygon points="205,47 220,42 220,56 205,53" fill="#fff59d" opacity="0.7"/>
-          <ellipse cx="204" cy="49" rx="4" ry="2.5" fill="#ffffff"/>
-          <!-- Lanterna traseira -->
-          <rect x="23" y="45" width="5" height="7" rx="1" fill="#ff1744"/>
-          <!-- Roda Traseira -->
-          <circle cx="62" cy="64" r="16" fill="#141414" stroke="#333" stroke-width="2"/>
-          <circle cx="62" cy="64" r="9" fill="#cfd8dc"/>
-          <circle cx="62" cy="64" r="4" fill="#e53935"/>
-          <!-- Roda Dianteira -->
-          <circle cx="166" cy="64" r="16" fill="#141414" stroke="#333" stroke-width="2"/>
-          <circle cx="166" cy="64" r="9" fill="#cfd8dc"/>
-          <circle cx="166" cy="64" r="4" fill="#e53935"/>
-          <defs>
-            <linearGradient id="pinturaCarro" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#b71c1c"/>
-              <stop offset="50%" stop-color="#e53935"/>
-              <stop offset="100%" stop-color="#ff5252"/>
-            </linearGradient>
-          </defs>
-        </svg>
-      </div>
-
-      <div class="zebra zebra-base"></div>
+    <!-- Container 3D Three.js -->
+    <main id="area-pista" class="viewport-3d">
+      <div id="cena-3d-container"></div>
+      <div id="alerta-turbo" class="alerta-turbo">🔥 NITRO ATIVADO! 🔥</div>
     </main>
 
     <!-- Terminal de Perguntas (Quiz) -->
     <aside id="modal-quiz" class="modal-quiz">
       <div class="quiz-topo">
-        <span class="tag-desafio">DESAFIO DE CÓDIGO</span>
+        <span class="tag-desafio">DESAFIO DE PROGRAMAÇÃO</span>
         <span id="contador-questao">Questão 1</span>
       </div>
       <h2 id="quiz-pergunta">Carregando pergunta...</h2>
