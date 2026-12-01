@@ -1,0 +1,52 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeRace - Aprenda Programação Correndo</title>
+  <link rel="stylesheet" href="src/styles/style.css" />
+</head>
+<body>
+  <section id="tela-menu" class="tela ativa">
+    <h1>CodeRace</h1>
+    <p>Responda perguntas de programação, carregue o Nitro e vença a corrida!</p>
+    <button id="btn-iniciar">Iniciar Corrida</button>
+  </section>
+
+  <section id="tela-jogo" class="tela">
+    <header class="hud">
+      <div class="hud-item">
+        <span>Nitro:</span>
+        <div class="barra-nitro-container">
+          <div id="barra-nitro-preenchimento" class="barra-nitro-preenchimento"></div>
+        </div>
+        <span id="texto-nitro">0%</span>
+      </div>
+      <div class="hud-item">
+        <button id="btn-usar-nitro" disabled>Ativar Nitro (ESPAÇO)</button>
+      </div>
+      <div class="hud-item">
+        <span>Pontos: <strong id="placar-pontos">0</strong></span>
+      </div>
+    </header>
+
+    <main id="area-pista" class="pista">
+      <div id="carro-jogador" class="carro">🏎️</div>
+    </main>
+
+    <aside id="modal-quiz" class="modal-quiz">
+      <h2 id="quiz-pergunta">Carregando pergunta...</h2>
+      <div id="quiz-alternativas" class="alternativas"></div>
+      <p id="quiz-feedback"></p>
+    </aside>
+  </section>
+
+  <section id="tela-final" class="tela">
+    <h2 id="titulo-resultado">Fim de Corrida!</h2>
+    <p>Pontuação final: <strong id="pontuacao-final">0</strong></p>
+    <button id="btn-reiniciar">Jogar Novamente</button>
+  </section>
+
+  <script type="module" src="src/components/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+﻿* { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; }
+body { background-color: #121212; color: #ffffff; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+.tela { display: none; width: 100%; max-width: 900px; padding: 24px; text-align: center; }
+.tela.ativa { display: block; }
+button { background-color: #00c853; color: #000; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 12px; }
+button:disabled { background-color: #555; color: #999; cursor: not-allowed; }
+.hud { display: flex; justify-content: space-between; align-items: center; background: #1e1e1e; padding: 12px 20px; border-radius: 8px; margin-bottom: 16px; }
+.barra-nitro-container { width: 150px; height: 18px; background: #333; border-radius: 9px; overflow: hidden; display: inline-block; vertical-align: middle; margin: 0 8px; }
+.barra-nitro-preenchimento { width: 0%; height: 100%; background: linear-gradient(90deg, #00b0ff, #ff3d00); transition: width 0.3s ease; }
+.pista { position: relative; height: 160px; background: #2c2c2c; border-top: 4px dashed #fff; border-bottom: 4px dashed #fff; margin-bottom: 20px; overflow: hidden; }
+.carro { position: absolute; left: 20px; top: 55px; font-size: 42px; transition: left 0.2s linear, filter 0.2s ease; }
+.carro.nitro-ativo { filter: drop-shadow(-12px 0px 8px #ff5722); }
+.modal-quiz { background: #1e1e1e; padding: 20px; border-radius: 8px; }
+.alternativas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.alternativas button { background-color: #2979ff; color: #fff; margin-top: 0; }
