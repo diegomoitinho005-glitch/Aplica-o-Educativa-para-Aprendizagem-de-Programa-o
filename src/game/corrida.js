@@ -1,332 +1,177 @@
-﻿import { SistemaNitro } from './nitro.js';
-import { InventarioItens } from './itens.js';
-
-const nitro = new SistemaNitro();
-const inventario = new InventarioItens();
-
-// Os 5 Ã¡udios mapeados para assets/audio/
-const sons = {
-    motor: new Audio('./assets/audio/motor.mp3'),
-    nitro: new Audio('./assets/audio/nitro.mp3'),
-    acerto: new Audio('./assets/audio/quiz-acerto.mp3'),
-    erro: new Audio('./assets/audio/quiz-erro.mp3'),
-    largada: new Audio('./assets/audio/largada.mp3')
-};
-sons.motor.loop = true;
-
-function tocarSom(audio) {
-    if (!audio) return;
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
-}
-
-// Estado da Corrida
-let pausado = true;
-let finalizada = false;
-let tempoInicio = null;
-let tempoAcumuladoMs = 0;
-let acertosNoQuiz = 0;
-let contagemLargada = null;
-const DISTANCIA_PISTA = 6000;
-const TOTAL_CORREDORES = 22;
-
-// Jogador (1Âº corredor)
-let jogador = {
-    x: 0,
-    faixa: 1,
-    velocidadeBase: 5.0,
-    penalidade: 1.0,
-    atordoado: false,
-    protegido: false
-};
-
-// Gera 21 adversÃ¡rios (totalizando 22 corredores na pista)
-const NOMES_BOTS = [
-    'Buggy JS', 'Python Kart', 'Java Turbo', 'C++ Nitro', 'Rust Racer',
-    'Go Speed', 'Ruby Drift', 'PHP Express', 'Swift Dash', 'Kotlin Jet',
-    'TypeScript GT', 'SQL Phantom', 'HTML Bullet', 'CSS Flash', 'Docker Van',
-    'Linux Penguin', 'Git Rocket', 'Node Runner', 'React Storm', 'Vue Thunder',
-    'Binary Boss'
+﻿const DISTANCIA_PISTA = 10000;
+const VELOCIDADE_CRUZEIRO = 135;
+const VELOCIDADE_FREIO = 55;
+const VELOCIDADE_ACELERANDO = 225;
+const VELOCIDADE_NITRO = 315;
+const ITENS_DISPONIVEIS = [
+  { id: "TURBO", nome: "Turbo NOS", icone: "🔥" },
+  { id: "ESCUDO", nome: "Firewall", icone: "🛡️" },
+  { id: "ARMADILHA", nome: "Bug na Pista", icone: "⚠️" }
 ];
-
-let adversarios = NOMES_BOTS.map((nome, index) => ({
-    id: index + 1,
-    nome,
-    x: 0,
-    faixa: index % 3,
-    velocidadeBase: Number((4.3 + (index % 8) * 0.1).toFixed(2)),
-    atordoado: false,
-    item: null
-}));
-
-// Caixas surpresa espalhadas pela pista
-let caixasPista = [];
-[400, 900, 1400, 1900, 2400].forEach((posX, bloco) => {
-    for (let faixa = 0; faixa < 3; faixa++) {
-        caixasPista.push({
-            id: `${bloco}-${faixa}`,
-            x: posX,
-            faixa,
-            ativa: true
-        });
-    }
-});
-
-// Armadilhas jogadas na pista (Bananas)
-let armadilhasPista = [];
-
-// =========================================================================
-// FUNÃ‡Ã•ES PÃšBLICAS (Para Diego e Clara chamarem na integraÃ§Ã£o)
-// =========================================================================
-
-export function iniciarCorrida(aoFinalizarContagem) {
-    if (contagemLargada !== null) return;
-
-    pausado = true;
-    finalizada = false;
-    contagemLargada = 3;
-    tocarSom(sons.largada);
-
-    const intervalo = setInterval(() => {
-        contagemLargada--;
-
-        if (contagemLargada === 0) {
-            contagemLargada = 'VAI!';
-            pausado = false;
-            tempoInicio = Date.now();
-            tocarSom(sons.motor);
-            if (aoFinalizarContagem) aoFinalizarContagem();
-
-            setTimeout(() => {
-                contagemLargada = null;
-            }, 1000);
-
-            clearInterval(intervalo);
-        }
-    }, 1000);
+let estado = null;
+function criarEstadoInicial() {
+  const adversarios = Array.from({ length: 21 }, (_, i) => ({
+    id: i + 1,
+    x: 60 + (i % 7) * 85,
+    faixa: i % 3,
+    velocidadeBase: 138 + (i % 6) * 10,
+    atordoado: false
+  }));
+  const caixasPista = Array.from({ length: 24 }, (_, i) => ({
+    x: 300 + i * 390,
+    faixa: (i * 2) % 3,
+    ativa: true
+  }));
+  return {
+    iniciada: false,
+    finalizada: false,
+    contagemLargada: 3,
+    tempoInicio: 0,
+    acertos: 0,
+    jogador: {
+      x: 0,
+      faixa: 1,
+      velocidadeKmh: 0,
+      acelerando: false,
+      freando: false,
+      atordoado: false,
+      protegido: false
+    },
+    nitro: { carga: 0, ativo: false, fimNitro: 0 },
+    itemAtual: null,
+    adversarios,
+    caixasPista,
+    armadilhasPista: [],
+    posicaoAtual: 22,
+    quilometragem: {
+      kmPercorridos: 0,
+      kmTotal: DISTANCIA_PISTA / 1000,
+      porcentagemConcluida: 0
+    },
+    resultadoRanking: null
+  };
 }
-
-export function pausarCorrida(estado = true) {
-    if (estado && !pausado && tempoInicio) {
-        tempoAcumuladoMs += Date.now() - tempoInicio;
-    } else if (!estado && pausado) {
-        tempoInicio = Date.now();
-    }
-    pausado = estado;
-    estado ? sons.motor.pause() : tocarSom(sons.motor);
-}
-
-export function adicionarCargaNitro(valor) {
-    return nitro.adicionarCarga(valor);
-}
-
-export function ativarNitro() {
-    return nitro.ativar(
-        () => tocarSom(sons.nitro),
-        () => {}
-    );
-}
-
-export function reduzirVelocidade(duracaoMs = 2000) {
-    if (jogador.protegido) return false;
-    jogador.penalidade = 0.45;
-    jogador.atordoado = true;
-    tocarSom(sons.erro);
-    setTimeout(() => {
-        jogador.penalidade = 1.0;
-        jogador.atordoado = false;
-    }, duracaoMs);
-    return true;
-}
-
-export function processarAcertoQuiz(cargaNitro = 35) {
-    acertosNoQuiz++;
-    adicionarCargaNitro(cargaNitro);
-    tocarSom(sons.acerto);
-    return inventario.sortear(calcularPosicaoAtual());
-}
-
-export function processarErroQuiz() {
-    reduzirVelocidade(2000);
-}
-
-export function mudarFaixaJogador(direcao) {
-    if (pausado) return;
-    jogador.faixa = Math.max(0, Math.min(2, jogador.faixa + direcao));
-}
-
-export function usarItemJogador() {
-    if (pausado) return null;
-    const item = inventario.usar();
-    if (!item) return null;
-
-    switch (item.id) {
-        case 'COGUMELO':
-            nitro.adicionarCarga(100);
-            ativarNitro();
-            break;
-
-        case 'ESCUDO':
-            jogador.protegido = true;
-            tocarSom(sons.acerto);
-            setTimeout(() => { jogador.protegido = false; }, 5000);
-            break;
-
-        case 'BANANA':
-            armadilhasPista.push({ x: jogador.x - 20, faixa: jogador.faixa, ativa: true });
-            break;
-
-        case 'CASCO_VERDE': {
-            const alvosMesmaFaixa = adversarios
-                .filter(b => b.faixa === jogador.faixa && b.x > jogador.x && !b.atordoado)
-                .sort((a, b) => a.x - b.x);
-            if (alvosMesmaFaixa.length > 0) atordoarCorredor(alvosMesmaFaixa[0], 2500);
-            break;
-        }
-
-        case 'CASCO_VERMELHO': {
-            const alvosProximos = adversarios
-                .filter(b => b.x > jogador.x && !b.atordoado)
-                .sort((a, b) => a.x - b.x);
-            if (alvosProximos.length > 0) atordoarCorredor(alvosProximos[0], 2500);
-            break;
-        }
-
-        case 'CASCO_AZUL': {
-            const ordenados = [...adversarios].sort((a, b) => b.x - a.x);
-            if (ordenados.length > 0 && ordenados[0].x > jogador.x) {
-                atordoarCorredor(ordenados[0], 3000);
-            }
-            break;
-        }
-
-        case 'RAIO':
-            tocarSom(sons.nitro);
-            adversarios.forEach(bot => atordoarCorredor(bot, 3500));
-            break;
-    }
-
-    return item;
-}
-
-// =========================================================================
-// LÃ“GICA INTERNA DA PISTA E RANKING
-// =========================================================================
-
-function atordoarCorredor(corredor, duracaoMs = 2500) {
-    if (corredor === jogador) {
-        reduzirVelocidade(duracaoMs);
+export function iniciarCorrida(onLargada) {
+  estado = criarEstadoInicial();
+  let passo = 3;
+  estado.contagemLargada = passo;
+  const timer = setInterval(() => {
+    passo--;
+    if (passo > 0) {
+      estado.contagemLargada = passo;
+    } else if (passo === 0) {
+      estado.contagemLargada = "VAI!";
+      estado.iniciada = true;
+      estado.tempoInicio = performance.now();
+      if (onLargada) onLargada();
     } else {
-        corredor.atordoado = true;
-        setTimeout(() => { corredor.atordoado = false; }, duracaoMs);
+      estado.contagemLargada = null;
+      clearInterval(timer);
     }
+  }, 700);
 }
-
-function calcularPosicaoAtual() {
-    const botsNaFrente = adversarios.filter(b => b.x > jogador.x).length;
-    return botsNaFrente + 1;
+export function definirPedaisJogador(acelerar, frear) {
+  if (!estado) return;
+  estado.jogador.acelerando = Boolean(acelerar);
+  estado.jogador.freando = Boolean(frear);
 }
-
-function checarColisoes(corredor, isJogador) {
-    caixasPista.forEach(caixa => {
-        if (caixa.ativa && caixa.faixa === corredor.faixa && Math.abs(corredor.x - caixa.x) < 20) {
-            caixa.ativa = false;
-            setTimeout(() => { caixa.ativa = true; }, 4000);
-
-            if (isJogador) {
-                tocarSom(sons.acerto);
-                inventario.sortear(calcularPosicaoAtual());
-            } else if (!corredor.item) {
-                corredor.item = 'CASCO_VERMELHO';
-                setTimeout(() => {
-                    if (corredor.item && jogador.x > corredor.x && !pausado) {
-                        atordoarCorredor(jogador, 2000);
-                    }
-                    corredor.item = null;
-                }, 2200);
-            }
-        }
+export function mudarFaixaJogador(direcao) {
+  if (!estado || !estado.iniciada || estado.finalizada) return;
+  estado.jogador.faixa = Math.max(0, Math.min(2, estado.jogador.faixa + direcao));
+}
+export function ativarNitro() {
+  if (!estado || !estado.iniciada || estado.nitro.carga < 100 || estado.nitro.ativo) return;
+  estado.nitro.ativo = true;
+  estado.nitro.carga = 0;
+  estado.nitro.fimNitro = performance.now() + 3800;
+}
+export function processarAcertoQuiz(ganhoNitro = 35) {
+  if (!estado) return null;
+  estado.acertos++;
+  estado.nitro.carga = Math.min(100, estado.nitro.carga + ganhoNitro);
+  if (!estado.itemAtual) {
+    estado.itemAtual = ITENS_DISPONIVEIS[Math.floor(Math.random() * ITENS_DISPONIVEIS.length)];
+    return estado.itemAtual;
+  }
+  return null;
+}
+export function processarErroQuiz() {
+  if (!estado || estado.jogador.protegido) return;
+  estado.jogador.atordoado = true;
+  setTimeout(() => {
+    if (estado) estado.jogador.atordoado = false;
+  }, 1000);
+}
+export function usarItemJogador() {
+  if (!estado || !estado.itemAtual) return null;
+  const item = estado.itemAtual;
+  estado.itemAtual = null;
+  if (item.id === "TURBO") {
+    estado.nitro.ativo = true;
+    estado.nitro.fimNitro = performance.now() + 3200;
+  } else if (item.id === "ESCUDO") {
+    estado.jogador.protegido = true;
+    setTimeout(() => {
+      if (estado) estado.jogador.protegido = false;
+    }, 6500);
+  } else if (item.id === "ARMADILHA") {
+    estado.armadilhasPista.push({
+      x: Math.max(0, estado.jogador.x - 15),
+      faixa: estado.jogador.faixa
     });
-
-    armadilhasPista.forEach(armadilha => {
-        if (armadilha.ativa && armadilha.faixa === corredor.faixa && Math.abs(corredor.x - armadilha.x) < 15) {
-            armadilha.ativa = false;
-            atordoarCorredor(corredor, 2000);
-        }
-    });
+  }
+  return item;
 }
-
-function calcularResultadoRanking() {
-    const tempoTotalMs = tempoAcumuladoMs + (Date.now() - tempoInicio);
-    const tempoSegundos = Math.max(1, Math.floor(tempoTotalMs / 1000));
-    const posicao = calcularPosicaoAtual();
-
-    const bonusPosicao = Math.max(20, (TOTAL_CORREDORES + 1 - posicao) * 25);
-    const pontuacao = Math.max(0, (acertosNoQuiz * 100) + bonusPosicao - tempoSegundos);
-
-    return {
-        posicao,
-        totalCorredores: TOTAL_CORREDORES,
-        tempoSegundos,
-        acertos: acertosNoQuiz,
-        pontuacao
-    };
-}
-
 export function atualizarCorrida() {
-    if (pausado || finalizada) return obterEstadoAtual();
-
-    const velJogador = jogador.velocidadeBase * nitro.multiplicador * jogador.penalidade;
-    jogador.x += velJogador;
-    sons.motor.playbackRate = Math.max(0.8, Math.min(2.0, velJogador / 5));
-    checarColisoes(jogador, true);
-
-    adversarios.forEach(bot => {
-        const fator = bot.atordoado ? 0.2 : 1.0;
-        bot.x += bot.velocidadeBase * fator;
-        checarColisoes(bot, false);
-    });
-
-    if (jogador.x >= DISTANCIA_PISTA) {
-        finalizada = true;
-        pausarCorrida(true);
-        return { ...obterEstadoAtual(), finalizada: true, resultadoRanking: calcularResultadoRanking() };
+  if (!estado) estado = criarEstadoInicial();
+  if (!estado.iniciada || estado.finalizada) return estado;
+  const agora = performance.now();
+  if (estado.nitro.ativo && agora > estado.nitro.fimNitro) {
+    estado.nitro.ativo = false;
+  }
+  let velAlvo = VELOCIDADE_CRUZEIRO;
+  if (estado.jogador.freando) velAlvo = VELOCIDADE_FREIO;
+  else if (estado.jogador.acelerando) velAlvo = VELOCIDADE_ACELERANDO;
+  if (estado.nitro.ativo) velAlvo = VELOCIDADE_NITRO;
+  if (estado.jogador.atordoado) velAlvo = 85;
+  estado.jogador.velocidadeKmh += (velAlvo - estado.jogador.velocidadeKmh) * 0.14;
+  const metrosPorFrame = (estado.jogador.velocidadeKmh / 3.6) * 0.016;
+  estado.jogador.x += metrosPorFrame;
+  estado.caixasPista.forEach((c) => {
+    if (c.ativa && Math.abs(c.x - estado.jogador.x) < 12 && c.faixa === estado.jogador.faixa) {
+      c.ativa = false;
+      if (!estado.itemAtual) {
+        estado.itemAtual = ITENS_DISPONIVEIS[Math.floor(Math.random() * ITENS_DISPONIVEIS.length)];
+      }
+      setTimeout(() => {
+        c.ativa = true;
+        c.x += 1200;
+      }, 3000);
     }
-
-    return obterEstadoAtual();
-}
-
-export function obterEstadoAtual() {
-    const velocidadeKmh = Math.round(jogador.velocidadeBase * nitro.multiplicador * jogador.penalidade * 24);
-    const kmPercorridos = Number((Math.min(jogador.x, DISTANCIA_PISTA) / 1000).toFixed(2));
-    const kmTotal = Number((DISTANCIA_PISTA / 1000).toFixed(2));
-    const kmRestantes = Number(Math.max(0, kmTotal - kmPercorridos).toFixed(2));
-    const porcentagemConcluida = Math.min(100, Math.round((jogador.x / DISTANCIA_PISTA) * 100));
-
-    return {
-        finalizada: false,
-        contagemLargada,
-        distanciaTotal: DISTANCIA_PISTA,
-        totalCorredores: TOTAL_CORREDORES,
-        posicaoAtual: calcularPosicaoAtual(),
-        quilometragem: {
-            kmPercorridos,
-            kmTotal,
-            kmRestantes,
-            porcentagemConcluida
-        },
-        jogador: {
-            ...jogador,
-            velocidadeAtual: velocidadeKmh,
-            velocidadeKmh
-        },
-        adversarios: adversarios.map(b => ({
-            ...b,
-            kmPercorridos: Number((Math.min(b.x, DISTANCIA_PISTA) / 1000).toFixed(2))
-        })),
-        nitro: { carga: nitro.carga, ativo: nitro.ativo },
-        itemAtual: inventario.itemAtual,
-        caixasPista: caixasPista.filter(c => c.ativa),
-        armadilhasPista: armadilhasPista.filter(a => a.ativa)
+  });
+  let acima = 0;
+  estado.adversarios.forEach((bot) => {
+    const diferenca = bot.x - estado.jogador.x;
+    const fator = diferenca > 180 ? 0.9 : diferenca < -180 ? 1.08 : 1.0;
+    bot.x += ((bot.velocidadeBase * fator) / 3.6) * 0.016;
+    if (bot.x > estado.jogador.x) acima++;
+  });
+  estado.posicaoAtual = acima + 1;
+  const pct = Math.min(100, (estado.jogador.x / DISTANCIA_PISTA) * 100);
+  estado.quilometragem = {
+    kmPercorridos: estado.jogador.x / 1000,
+    kmTotal: DISTANCIA_PISTA / 1000,
+    porcentagemConcluida: pct
+  };
+  if (estado.jogador.x >= DISTANCIA_PISTA) {
+    estado.finalizada = true;
+    const tempoSegundos = Math.max(1, Math.round((agora - estado.tempoInicio) / 1000));
+    estado.resultadoRanking = {
+      posicao: estado.posicaoAtual,
+      tempoSegundos,
+      acertos: estado.acertos,
+      pontuacao: Math.max(100, (23 - estado.posicaoAtual) * 150 + estado.acertos * 100 - tempoSegundos * 2)
     };
+  }
+  return estado;
 }
