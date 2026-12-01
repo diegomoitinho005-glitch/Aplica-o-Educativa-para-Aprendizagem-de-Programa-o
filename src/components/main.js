@@ -1,7 +1,15 @@
-﻿import { atualizarHudNitro, alternarEfeitoVisualNitro, atualizarTelemetria } from "./hudNitro.js";
+﻿import {
+  iniciarCorrida,
+  atualizarCorrida,
+  processarAcertoQuiz,
+  processarErroQuiz,
+  ativarNitro,
+  mudarFaixaJogador,
+  usarItemJogador
+} from "../game/corrida.js";
+import { atualizarHudCompleto } from "./hudNitro.js";
 import { renderizarPergunta, exibirFeedbackQuiz } from "./modalQuiz.js";
 import { MotorPista3D } from "./motor3d.js";
-
 const bancoTemporario = [
   { enunciado: "Qual palavra-chave declara uma constante em JavaScript?", alternativas: ["var", "let", "const", "static"], correta: 2 },
   { enunciado: "Qual estrutura repete um bloco enquanto uma condição for verdadeira?", alternativas: ["if", "while", "switch", "return"], correta: 1 },
@@ -10,99 +18,82 @@ const bancoTemporario = [
   { enunciado: "Qual tag HTML cria uma lista não ordenada?", alternativas: ["<ol>", "<li>", "<ul>", "<dl>"], correta: 2 },
   { enunciado: "Em CSS, qual propriedade altera a cor do texto?", alternativas: ["background", "font-style", "color", "text-align"], correta: 2 }
 ];
-
-let cargaNitro = 0;
-let pontos = 0;
-let velocidade = 120;
-let distancia = 0;
 let indicePergunta = 0;
-let nitroAtivo = false;
 let animacaoId = null;
 let motor3D = null;
-
 function trocarTela(idTela) {
   document.querySelectorAll(".tela").forEach((t) => t.classList.remove("ativa"));
   document.getElementById(idTela)?.classList.add("ativa");
 }
-
+function mostrarAlertaStatus(texto) {
+  const el = document.getElementById("alerta-status");
+  if (!el) return;
+  el.textContent = texto;
+  el.style.display = "block";
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.style.display = "none"; }, 2200);
+}
 function carregarProximaPergunta() {
   const questao = bancoTemporario[indicePergunta % bancoTemporario.length];
   renderizarPergunta(questao, indicePergunta + 1, (escolhida) => {
     const acertou = escolhida === questao.correta;
     exibirFeedbackQuiz(acertou);
-
     if (acertou) {
-      cargaNitro = Math.min(100, cargaNitro + 25);
-      pontos += 150;
-      velocidade = Math.min(260, velocidade + 20);
-      atualizarHudNitro(cargaNitro);
+      const itemGanho = processarAcertoQuiz(35);
+      if (itemGanho) {
+        mostrarAlertaStatus(`Item obtido: ${itemGanho.icone} ${itemGanho.nome}!`);
+      }
     } else {
-      velocidade = Math.max(80, velocidade - 25);
+      processarErroQuiz();
     }
-
     indicePergunta++;
-    setTimeout(carregarProximaPergunta, 600);
+    setTimeout(carregarProximaPergunta, 550);
   });
 }
-
-function dispararNitro() {
-  if (cargaNitro < 100 || nitroAtivo) return;
-  nitroAtivo = true;
-  cargaNitro = 0;
-  velocidade = 360;
-  atualizarHudNitro(0);
-  alternarEfeitoVisualNitro(true);
-
-  setTimeout(() => {
-    nitroAtivo = false;
-    velocidade = 160;
-    alternarEfeitoVisualNitro(false);
-  }, 3200);
-}
-
-function loopPrincipal3D() {
-  distancia += velocidade * 0.00055;
-  atualizarTelemetria(velocidade, distancia, pontos);
-  motor3D.renderizar(velocidade, nitroAtivo);
-
-  if (distancia >= 100) {
+function loopPrincipal() {
+  const estado = atualizarCorrida();
+  atualizarHudCompleto(estado);
+  motor3D.renderizar(estado);
+  if (estado.finalizada && estado.resultadoRanking) {
     cancelAnimationFrame(animacaoId);
-    document.getElementById("pontuacao-final").textContent = pontos;
+    const r = estado.resultadoRanking;
+    document.getElementById("final-posicao").textContent = `${r.posicao}º`;
+    document.getElementById("final-tempo").textContent = `${r.tempoSegundos}s`;
+    document.getElementById("final-acertos").textContent = r.acertos;
+    document.getElementById("pontuacao-final").textContent = r.pontuacao;
     trocarTela("tela-final");
     return;
   }
-
-  animacaoId = requestAnimationFrame(loopPrincipal3D);
+  animacaoId = requestAnimationFrame(loopPrincipal);
 }
-
-function iniciarCorrida() {
-  cargaNitro = 0;
-  pontos = 0;
-  velocidade = 120;
-  distancia = 0;
+function comecarJogo() {
   indicePergunta = 0;
-  nitroAtivo = false;
-
   trocarTela("tela-jogo");
-  atualizarHudNitro(0);
-  alternarEfeitoVisualNitro(false);
-
   if (!motor3D) {
     motor3D = new MotorPista3D("cena-3d-container");
   }
-
   carregarProximaPergunta();
+  iniciarCorrida(() => mostrarAlertaStatus("🏁 LARGADA! Acelere respondendo o quiz!"));
   cancelAnimationFrame(animacaoId);
-  animacaoId = requestAnimationFrame(loopPrincipal3D);
+  animacaoId = requestAnimationFrame(loopPrincipal);
 }
-
-document.getElementById("btn-iniciar")?.addEventListener("click", iniciarCorrida);
-document.getElementById("btn-reiniciar")?.addEventListener("click", iniciarCorrida);
-document.getElementById("btn-usar-nitro")?.addEventListener("click", dispararNitro);
-
+document.getElementById("btn-iniciar")?.addEventListener("click", comecarJogo);
+document.getElementById("btn-reiniciar")?.addEventListener("click", () => location.reload());
+document.getElementById("btn-usar-nitro")?.addEventListener("click", () => ativarNitro());
+document.getElementById("btn-usar-item")?.addEventListener("click", () => {
+  const usado = usarItemJogador();
+  if (usado) mostrarAlertaStatus(`Usou: ${usado.icone} ${usado.nome}!`);
+});
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space") {
     e.preventDefault();
-    dispararNitro();
+    ativarNitro();
+  } else if (e.code === "ArrowLeft" || e.code === "KeyA") {
+    mudarFaixaJogador(-1);
+  } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+    mudarFaixaJogador(1);
+  } else if (e.code === "KeyE") {
+    const usado = usarItemJogador();
+    if (usado) mostrarAlertaStatus(`Usou: ${usado.icone} ${usado.nome}!`);
   }
 });
