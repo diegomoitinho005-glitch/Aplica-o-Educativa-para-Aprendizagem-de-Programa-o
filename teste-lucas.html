@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel de Testes — Lucas (Corrida & Mario Kart)</title>
+    <style>
+        body { font-family: sans-serif; background: #1e1e2e; color: #fff; padding: 20px; }
+        button { padding: 10px 15px; margin: 5px; font-size: 14px; cursor: pointer; border-radius: 6px; border: none; font-weight: bold; }
+        .btn-start { background: #22c55e; color: #000; }
+        .btn-quiz-ok { background: #3b82f6; color: #fff; }
+        .btn-quiz-err { background: #ef4444; color: #fff; }
+        .btn-action { background: #f59e0b; color: #000; }
+        .hud { display: flex; gap: 20px; background: #2a2a3c; padding: 15px; border-radius: 8px; margin-top: 15px; font-size: 18px; }
+        #painel { background: #13131f; padding: 15px; border-radius: 8px; margin-top: 15px; white-space: pre-wrap; font-family: monospace; font-size: 13px; color: #a6accd; }
+    </style>
+</head>
+<body>
+    <h2>🏎️ Teste do Módulo de Corrida (Lucas)</h2>
+    <p>Controles: <b>Setas Esquerda/Direita</b> (trocar faixa) | <b>Shift</b> (Nitro) | <b>Espaço</b> (Usar Item)</p>
+
+    <div>
+        <button class="btn-start" id="btnIniciar">▶️ Iniciar Corrida</button>
+        <button class="btn-quiz-ok" id="btnAcertar">✅ Simular Acerto Quiz (+Nitro & Item)</button>
+        <button class="btn-quiz-err" id="btnErrar">❌ Simular Erro Quiz (Lentidão)</button>
+        <button class="btn-action" id="btnNitro">🔥 Ativar Nitro</button>
+        <button class="btn-action" id="btnItem">🎁 Usar Item</button>
+    </div>
+
+    <div class="hud">
+        <div>🚦 Largada: <b id="hudLargada">-</b></div>
+        <div>🚀 Velocidade: <b id="hudVel">0 km/h</b></div>
+        <div>📏 Distância: <b id="hudKm">0.00 / 3.00 km</b></div>
+        <div>🏆 Posição: <b id="hudPos">-</b></div>
+        <div>⚡ Nitro: <b id="hudNitro">0%</b></div>
+        <div>🎁 Item: <b id="hudItem">Nenhum</b></div>
+        <div>🛣️ Faixa: <b id="hudFaixa">Meio</b></div>
+    </div>
+
+    <div id="painel">Clique em "Iniciar Corrida" para começar...</div>
+
+    <script type="module">
+        import {
+            iniciarCorrida,
+            atualizarCorrida,
+            processarAcertoQuiz,
+            processarErroQuiz,
+            ativarNitro,
+            usarItemJogador,
+            mudarFaixaJogador
+        } from './src/game/corrida.js';
+
+        const painel = document.getElementById('painel');
+        const nomesFaixas = ['Esquerda (0)', 'Meio (1)', 'Direita (2)'];
+        let rodando = false;
+
+        document.getElementById('btnIniciar').onclick = () => {
+            iniciarCorrida();
+            if (!rodando) {
+                rodando = true;
+                loop();
+            }
+        };
+        document.getElementById('btnAcertar').onclick = () => processarAcertoQuiz();
+        document.getElementById('btnErrar').onclick = () => processarErroQuiz();
+        document.getElementById('btnNitro').onclick = () => ativarNitro();
+        document.getElementById('btnItem').onclick = () => usarItemJogador();
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') mudarFaixaJogador(-1);
+            if (e.key === 'ArrowRight' || e.key === 'd') mudarFaixaJogador(1);
+            if (e.key === 'Shift') ativarNitro();
+            if (e.key === ' ') { e.preventDefault(); usarItemJogador(); }
+        });
+
+        function loop() {
+            const estado = atualizarCorrida();
+
+            document.getElementById('hudLargada').textContent = estado.contagemLargada || 'Correndo!';
+            document.getElementById('hudVel').textContent = `${estado.jogador.velocidadeKmh} km/h`;
+            document.getElementById('hudKm').textContent = `${estado.quilometragem.kmPercorridos.toFixed(2)} / ${estado.quilometragem.kmTotal.toFixed(2)} km (${estado.quilometragem.porcentagemConcluida}%)`;
+            document.getElementById('hudPos').textContent = `${estado.posicaoAtual}º / ${estado.totalCorredores}`;
+            document.getElementById('hudNitro').textContent = `${estado.nitro.carga}% ${estado.nitro.ativo ? '🔥 ATIVO!' : ''}`;
+            document.getElementById('hudItem').textContent = estado.itemAtual ? `${estado.itemAtual.icone} ${estado.itemAtual.nome}` : 'Vazio';
+            document.getElementById('hudFaixa').textContent = nomesFaixas[estado.jogador.faixa];
+
+            painel.textContent = JSON.stringify(estado, null, 2);
+
+            if (!estado.finalizada) {
+                requestAnimationFrame(loop);
+            } else {
+                alert(`🏁 Corrida Finalizada!\nPosição: ${estado.resultadoRanking.posicao}º\nTempo: ${estado.resultadoRanking.tempoSegundos}s\nPontuação: ${estado.resultadoRanking.pontuacao}`);
+            }
+        }
+    </script>
+</body>
+</html>
