@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   iniciarCorrida,
@@ -10,18 +10,75 @@ import {
   usarItemJogador,
   definirPedaisJogador
 } from "../game/corrida.js";
-import { MotorPista3D } from "./motor3d.js";
-const bancoPerguntas = [
-  { enunciado: "Qual palavra-chave declara uma constante imutável em JavaScript?", alternativas: ["var", "let", "const", "static"], correta: 2 },
-  { enunciado: "Qual estrutura repete um bloco de código enquanto a condição for verdadeira?", alternativas: ["if / else", "while", "switch", "return"], correta: 1 },
-  { enunciado: "Qual método adiciona um novo elemento ao final de um Array em JS?", alternativas: ["push()", "pop()", "shift()", "slice()"], correta: 0 },
-  { enunciado: "Qual operador verifica igualdade estrita (valor e tipo) em JavaScript?", alternativas: ["=", "==", "===", "!="], correta: 2 },
-  { enunciado: "Qual tag HTML5 define uma lista não ordenada com marcadores?", alternativas: ["<ol>", "<li>", "<ul>", "<dl>"], correta: 2 },
-  { enunciado: "Em CSS, qual propriedade altera a cor da fonte do texto?", alternativas: ["background-color", "font-style", "color", "text-align"], correta: 2 },
-  { enunciado: "Qual método converte uma string JSON em um objeto JavaScript?", alternativas: ["JSON.stringify()", "JSON.parse()", "Object.toJSON()", "JSON.read()"], correta: 1 },
-  { enunciado: "Qual comando Git envia os commits locais para o repositório remoto?", alternativas: ["git pull", "git commit", "git push", "git clone"], correta: 2 }
-];
+import { BANCO_PERGUNTAS, VOLTAS_INFO } from "../game/quiz.js";
+import { LISTA_CARROS } from "../game/carros3D.js";
+import { MotorPista3D, PreviewGaragem3D } from "./motor3d.js";
 const e = React.createElement;
+function VelocimetroRealista({ velocidade, nitroAtivo }) {
+  const maxVel = 420;
+  const pct = Math.min(1, Math.max(0, velocidade / maxVel));
+  const anguloPonteiro = -130 + pct * 260;
+  const marcha = velocidade === 0 ? "N" : Math.min(6, Math.ceil(velocidade / 68));
+  const rpmPct = velocidade === 0 ? 0.12 : ((velocidade % 68) / 68) * 0.78 + 0.22;
+  const corteGiro = rpmPct > 0.86 || nitroAtivo;
+  const marcas = [0, 60, 120, 180, 240, 300, 360, 420];
+  return e("div", {
+    style: {
+      position: "relative",
+      width: "164px",
+      height: "164px",
+      borderRadius: "50%",
+      background: "radial-gradient(circle at 50% 50%, #0f172a 55%, #030712 100%)",
+      border: corteGiro ? "3px solid #ff3d00" : "3px solid #00e5ff",
+      boxShadow: corteGiro ? "0 0 24px rgba(255,61,0,0.75)" : "0 0 20px rgba(0,229,255,0.45)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      userSelect: "none"
+    }
+  },
+    e("svg", { viewBox: "0 0 200 200", style: { position: "absolute", inset: 0, width: "100%", height: "100%" } },
+      // Arco externo de RPM
+      e("circle", {
+        cx: "100", cy: "100", r: "88", fill: "none",
+        stroke: "rgba(148,163,184,0.2)", strokeWidth: "8",
+        strokeDasharray: "400 560", transform: "rotate(140 100 100)"
+      }),
+      e("circle", {
+        cx: "100", cy: "100", r: "88", fill: "none",
+        stroke: corteGiro ? "#ff3d00" : "#00e5ff", strokeWidth: "8",
+        strokeDasharray: `${pct * 400} 560`, transform: "rotate(140 100 100)"
+      }),
+      // Números do mostrador
+      marcas.map((m, idx) => {
+        const ang = (-130 + (idx / (marcas.length - 1)) * 260 - 90) * (Math.PI / 180);
+        const tx = 100 + Math.cos(ang) * 66;
+        const ty = 100 + Math.sin(ang) * 66;
+        return e("text", {
+          key: m, x: tx, y: ty, fill: m >= 360 ? "#ff4d6d" : "#cbd5e1",
+          fontSize: "11", fontWeight: "800", textAnchor: "middle", dominantBaseline: "middle"
+        }, m);
+      }),
+      // Ponteiro realista
+      e("g", { transform: `rotate(${anguloPonteiro} 100 100)` },
+        e("polygon", { points: "97,108 103,108 100,24", fill: corteGiro ? "#ff3d00" : "#facc15" })
+      ),
+      e("circle", { cx: "100", cy: "100", r: "11", fill: "#1e293b", stroke: "#00e5ff", strokeWidth: "2" })
+    ),
+    // Visor digital central
+    e("div", { style: { position: "relative", zIndex: 2, textAlign: "center", marginTop: "46px" } },
+      e("div", {
+        style: {
+          display: "inline-block", padding: "1px 7px", borderRadius: "5px",
+          background: corteGiro ? "#ff3d00" : "#0284c7", color: "#fff",
+          fontSize: "11px", fontWeight: "900", marginBottom: "2px"
+        }
+      }, `M${marcha}`),
+      e("div", { style: { fontSize: "22px", fontWeight: "900", color: "#fff", lineHeight: "1" } }, velocidade),
+      e("div", { style: { fontSize: "8px", color: "#94a3b8", fontWeight: "800", letterSpacing: "1px" } }, "KM/H")
+    )
+  );
+}
 function AppCodeRace() {
   const [perguntas, setPerguntas] = useState(bancoPerguntas);
   const [ranking, setRanking] = useState([]);
@@ -106,6 +163,7 @@ function AppCodeRace() {
   };
 
   const [tela, setTela] = useState("INICIO");
+  const [carroSelecionado, setCarroSelecionado] = useState(0);
   const [indicePergunta, setIndicePergunta] = useState(0);
   const [feedbackQuiz, setFeedbackQuiz] = useState(null);
   const [alerta, setAlerta] = useState("");
@@ -114,20 +172,23 @@ function AppCodeRace() {
   const [hud, setHud] = useState({
     posicao: 22,
     velocidade: 0,
-    km: "0.00 / 6.00 km",
+    vida: 100,
+    vidaMax: 100,
+    km: "0.00 / 8.00 km",
     progresso: 0,
-    nitroCarga: 0,
+    nitroCarga: 25,
     nitroAtivo: false,
     item: null,
     largada: null
   });
   const motorRef = useRef(null);
+  const previewRef = useRef(null);
   const animRef = useRef(null);
   const teclasRef = useRef({ acelerar: false, frear: false });
   const dispararAlerta = (msg) => {
     setAlerta(msg);
     clearTimeout(window._alertaTimer);
-    window._alertaTimer = setTimeout(() => setAlerta(""), 2000);
+    window._alertaTimer = setTimeout(() => setAlerta(""), 2300);
   };
   const atualizarPedais = (acelerar, frear) => {
     teclasRef.current = { acelerar, frear };
@@ -136,39 +197,42 @@ function AppCodeRace() {
   };
   const responder = (idxEscolhido) => {
     if (feedbackQuiz !== null) return;
-    const questao = perguntas[indicePergunta % perguntas.length];
+    const listaAtiva = (typeof perguntas !== "undefined" && perguntas.length) ? perguntas : BANCO_PERGUNTAS;
+    const questao = listaAtiva[indicePergunta % listaAtiva.length];
     const acertou = idxEscolhido === questao.correta;
-    setFeedbackQuiz({ acertou, escolhida: idxEscolhido, correta: questao.correta });
+    const cargaNitro = questao.efeitoAcerto?.nitroCarga || 35;
+    setFeedbackQuiz({ acertou, escolhida: idxEscolhido, correta: questao.correta, carga: cargaNitro });
     if (acertou) {
-      const itemGanho = processarAcertoQuiz(35);
-      if (itemGanho) dispararAlerta(`ITEM OBTIDO: ${itemGanho.icone} ${itemGanho.nome}`);
+      const itemGanho = processarAcertoQuiz(cargaNitro);
+      if (itemGanho) dispararAlerta(`ITEM: ${itemGanho.icone} ${itemGanho.nome} (+6% REPARO)`);
     } else {
       processarErroQuiz();
     }
     setTimeout(() => {
       setFeedbackQuiz(null);
       setIndicePergunta((prev) => prev + 1);
-    }, 550);
+    }, 650);
   };
+  // Preview 3D giratório na garagem
+  useEffect(() => {
+    if (tela !== "INICIO") return;
+    previewRef.current = new PreviewGaragem3D("preview-garagem-3d");
+    return () => { if (previewRef.current) previewRef.current.destruir(); };
+  }, [tela]);
+  useEffect(() => {
+    if (tela === "INICIO" && previewRef.current) {
+      previewRef.current.definirCarro(carroSelecionado);
+    }
+  }, [carroSelecionado, tela]);
   useEffect(() => {
     const onKeyDown = (ev) => {
       if (tela !== "JOGO") return;
-      if (ev.code === "KeyW" || ev.code === "ArrowUp") {
-        ev.preventDefault();
-        atualizarPedais(true, teclasRef.current.frear);
-      } else if (ev.code === "KeyS" || ev.code === "ArrowDown") {
-        ev.preventDefault();
-        atualizarPedais(teclasRef.current.acelerar, true);
-      } else if (ev.code === "Space") {
-        ev.preventDefault();
-        ativarNitro();
-      } else if (ev.code === "ArrowLeft" || ev.code === "KeyA") {
-        ev.preventDefault();
-        mudarFaixaJogador(-1);
-      } else if (ev.code === "ArrowRight" || ev.code === "KeyD") {
-        ev.preventDefault();
-        mudarFaixaJogador(1);
-      } else if (ev.code === "Enter" || ev.code === "ShiftLeft" || ev.code === "ShiftRight" || ev.code === "KeyE") {
+      if (ev.code === "KeyW" || ev.code === "ArrowUp") { ev.preventDefault(); atualizarPedais(true, teclasRef.current.frear); }
+      else if (ev.code === "KeyS" || ev.code === "ArrowDown") { ev.preventDefault(); atualizarPedais(teclasRef.current.acelerar, true); }
+      else if (ev.code === "Space") { ev.preventDefault(); ativarNitro(); }
+      else if (ev.code === "ArrowLeft" || ev.code === "KeyA") { ev.preventDefault(); mudarFaixaJogador(-1); }
+      else if (ev.code === "ArrowRight" || ev.code === "KeyD") { ev.preventDefault(); mudarFaixaJogador(1); }
+      else if (ev.code === "Enter" || ev.code === "ShiftLeft" || ev.code === "ShiftRight" || ev.code === "KeyE") {
         ev.preventDefault();
         const usado = usarItemJogador();
         if (usado) dispararAlerta(`USOU: ${usado.icone} ${usado.nome}`);
@@ -178,29 +242,32 @@ function AppCodeRace() {
       }
     };
     const onKeyUp = (ev) => {
-      if (ev.code === "KeyW" || ev.code === "ArrowUp") {
-        atualizarPedais(false, teclasRef.current.frear);
-      } else if (ev.code === "KeyS" || ev.code === "ArrowDown") {
-        atualizarPedais(teclasRef.current.acelerar, false);
-      }
+      if (ev.code === "KeyW" || ev.code === "ArrowUp") atualizarPedais(false, teclasRef.current.frear);
+      else if (ev.code === "KeyS" || ev.code === "ArrowDown") atualizarPedais(teclasRef.current.acelerar, false);
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
+    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); };
   }, [tela, indicePergunta, feedbackQuiz]);
   useEffect(() => {
     if (tela !== "JOGO") return;
-    if (!motorRef.current) motorRef.current = new MotorPista3D("cena-3d-container");
-    iniciarCorrida(() => dispararAlerta("🏁 LARGADA! USE W/↑ PARA CORRER E S/↓ PARA FREAR!"));
+    motorRef.current = new MotorPista3D("cena-3d-container", carroSelecionado);
+    iniciarCorrida(() => dispararAlerta("🏁 LARGADA! CUIDADO COM A BLINDAGEM DO CARRO!"), carroSelecionado);
     const loop = () => {
       const estado = atualizarCorrida();
       if (motorRef.current) motorRef.current.renderizar(estado);
+      if (estado.eventoColisao && performance.now() - estado.eventoColisao.tempo < 45) {
+        if (estado.eventoColisao.tipo === "TAKEDOWN") {
+          dispararAlerta("💥 TAKEDOWN! RIVAL DESTRUÍDO (+120 PTS)");
+        } else {
+          dispararAlerta(`⚠️ BATIDA! -${estado.eventoColisao.dano || 10} HP DE BLINDAGEM!`);
+        }
+      }
       setHud({
         posicao: estado.posicaoAtual,
         velocidade: Math.round(estado.jogador.velocidadeKmh),
+        vida: estado.jogador.vida,
+        vidaMax: estado.jogador.vidaMax,
         km: `${estado.quilometragem.kmPercorridos.toFixed(2)} / ${estado.quilometragem.kmTotal.toFixed(2)} km`,
         progresso: estado.quilometragem.porcentagemConcluida,
         nitroCarga: Math.min(100, Math.max(0, estado.nitro.carga)),
@@ -217,43 +284,83 @@ function AppCodeRace() {
     };
     animRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animRef.current);
-  }, [tela]);
+  }, [tela, carroSelecionado]);
   const S = {
     btnSecondary: { background: "transparent", color: "#00e5ff", border: "1px solid #00e5ff", borderRadius: "12px", padding: "12px 24px", fontSize: "14px", fontWeight: "700", cursor: "pointer", marginTop: "12px" },
     input: { width: "100%", padding: "10px 12px", marginBottom: "8px", borderRadius: "8px", border: "1px solid rgba(0,229,255,0.3)", background: "#070c18", color: "#fff", fontSize: "14px" },
     table: { width: "100%", borderCollapse: "collapse", marginTop: "12px", color: "#fff", fontSize: "14px", textAlign: "left" },
     thTd: { padding: "8px 10px", borderBottom: "1px solid rgba(255,255,255,0.1)" },
-    page: { width: "100%", height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "radial-gradient(circle at 50% 0%, #111c38 0%, #050811 75%)", padding: "12px" },
-    card: { background: "rgba(11, 18, 34, 0.94)", border: "1px solid rgba(0, 229, 255, 0.35)", borderRadius: "20px", padding: "32px", maxWidth: "660px", width: "100%", textAlign: "center", boxShadow: "0 24px 60px rgba(0,0,0,0.85)" },
-    badge: { display: "inline-block", padding: "5px 14px", borderRadius: "999px", fontSize: "12px", fontWeight: "800", letterSpacing: "1px", color: "#00e5ff", background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.35)" },
-    btnPrimary: { background: "linear-gradient(135deg, #ff3d00, #ff6d00)", color: "#fff", border: "none", borderRadius: "12px", padding: "15px 34px", fontSize: "16px", fontWeight: "900", letterSpacing: "1px", cursor: "pointer", boxShadow: "0 10px 25px rgba(255,61,0,0.45)" },
-    hudGrid: { display: "grid", gridTemplateColumns: "0.9fr 1fr 1.5fr 1.3fr 1.2fr", gap: "8px", width: "100%", maxWidth: "1180px", background: "rgba(11,18,34,0.92)", border: "1px solid rgba(0,229,255,0.25)", borderRadius: "14px", padding: "8px 12px" },
-    hudBox: { background: "#070c18", borderRadius: "10px", padding: "7px 10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", justifyContent: "center" },
-    trackWrap: { position: "relative", width: "100%", maxWidth: "1180px", flex: "1", minHeight: "250px", margin: "8px 0", borderRadius: "16px", overflow: "hidden", border: hud.nitroAtivo ? "2px solid #ff3d00" : "2px solid rgba(0,229,255,0.3)" },
-    quizBox: { width: "100%", maxWidth: "1180px", background: "#0b1324", border: "1px solid rgba(0,229,255,0.3)", borderRadius: "16px", padding: "14px 18px" }
+    page: { width: "100%", height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "radial-gradient(circle at 50% 0%, #240b36 0%, #070510 80%)", padding: "10px", overflow: "hidden" },
+    card: { background: "rgba(13, 10, 28, 0.95)", border: "1px solid rgba(0, 229, 255, 0.4)", borderRadius: "20px", padding: "20px", maxWidth: "940px", width: "100%", boxShadow: "0 24px 60px rgba(0,0,0,0.85)" },
+    badge: { display: "inline-block", padding: "4px 12px", borderRadius: "999px", fontSize: "11px", fontWeight: "800", letterSpacing: "0.8px", color: "#00e5ff", background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.35)" },
+    btnPrimary: { background: "linear-gradient(135deg, #ff007f, #ff5e00)", color: "#fff", border: "none", borderRadius: "12px", padding: "13px 28px", fontSize: "15px", fontWeight: "900", letterSpacing: "1px", cursor: "pointer", boxShadow: "0 10px 25px rgba(255,0,127,0.45)" },
+    hudGrid: { display: "grid", gridTemplateColumns: "0.85fr 1.3fr 1.3fr 1.25fr 1.2fr", gap: "8px", width: "100%", maxWidth: "1240px", background: "rgba(11,10,26,0.92)", border: "1px solid rgba(0,229,255,0.28)", borderRadius: "14px", padding: "7px 12px", marginBottom: "8px" },
+    hudBox: { background: "#070614", borderRadius: "10px", padding: "6px 10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", justifyContent: "center" }
   };
-    if (tela === "INICIO") {
+  if (tela === "INICIO") {
+    const c = LISTA_CARROS[carroSelecionado];
+    const atributos = [
+      ["VELOCIDADE MÁX.", `${c.velMax} KM/H`, (c.velMax / 420) * 100, "#00e5ff"],
+      ["ACELERAÇÃO", `${c.acel}/100`, c.acel, "#22c55e"],
+      ["BLINDAGEM (VIDA)", `${c.blindagem}/100`, c.blindagem, "#facc15"],
+      ["POTÊNCIA NITRO", `${c.nitroPot}/100`, c.nitroPot, "#ff007f"]
+    ];
     return e("main", { style: S.page },
       e("div", { style: S.card },
-        e("span", { style: S.badge }, "REACT 18 • WEBGL 3D • 22 CARROS"),
-        e("h1", { style: { fontSize: "40px", fontWeight: "900", margin: "12px 0" } }, "CODE", e("span", { style: { color: "#ff3d00" } }, "RACE"), ": VELOZES 3D"),
-        e("div", { style: { textAlign: "left", background: "#070c18", padding: "14px 18px", borderRadius: "12px", border: "1px solid rgba(0,229,255,0.2)", marginBottom: "18px", fontSize: "13px", color: "#cbd5e1", lineHeight: "1.7" } },
-          e("div", null, "⚡ ", e("strong", { style: { color: "#22c55e" } }, "W ou ↑:"), " Acelera o carro"),
-          e("div", null, "🛑 ", e("strong", { style: { color: "#ef4444" } }, "S ou ↓:"), " Freia o carro"),
-          e("div", null, "↔️ ", e("strong", { style: { color: "#00e5ff" } }, "A / D ou ← / →:"), " Troca de faixa na pista"),
-          e("div", null, "🔥 ", e("strong", { style: { color: "#ff3d00" } }, "Espaço:"), " Dispara o Nitro (100%)"),
-          e("div", null, "📦 ", e("strong", { style: { color: "#facc15" } }, "Enter / Shift / E:"), " Usa o item coletado"),
-          e("div", null, "💻 ", e("strong", { style: { color: "#38bdf8" } }, "Teclas 1, 2, 3, 4 ou Clique:"), " Responde o quiz de código")
+        e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", flexWrap: "wrap", gap: "8px" } },
+          e("span", { style: S.badge }, "GARAGEM VICE CITY • GTA 6 & VELOZES E FURIOSOS"),
+          e("span", { style: { fontSize: "12px", color: "#ff4d6d", fontWeight: "800" } }, "22 CARROS TUNADOS • CICLO DE VIDA ATIVO")
         ),
-        e("input", {
-          style: { ...S.input, maxWidth: "340px", textAlign: "center", marginBottom: "16px" },
-          placeholder: "Digite seu nome de piloto...",
-          value: nomeAluno,
-          onChange: (ev) => setNomeAluno(ev.target.value)
-        }),
-        e("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" } },
-          e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "LIGAR MOTOR 3D"),
-          e("button", { style: S.btnSecondary, onClick: () => setTela("PROFESSOR") }, "ÁREA DO PROFESSOR / GESTÃO")
+        e("div", { style: { display: "grid", gridTemplateColumns: "1.05fr 1.2fr", gap: "16px", alignItems: "stretch" } },
+          // Coluna Esquerda: Foto/Showroom 3D + Qualidades do Carro
+          e("div", { style: { background: "#070514", border: "1px solid rgba(255,0,127,0.35)", borderRadius: "14px", padding: "12px", display: "flex", flexDirection: "column", justifyContent: "space-between" } },
+            e("div", { id: "preview-garagem-3d", style: { width: "100%", height: "185px", borderRadius: "10px", overflow: "hidden", border: "1px solid rgba(0,229,255,0.25)" } }),
+            e("div", { style: { marginTop: "10px", textAlign: "left" } },
+              e("div", { style: { fontSize: "17px", fontWeight: "900", color: "#fff" } }, c.nome),
+              e("div", { style: { fontSize: "12px", color: "#00e5ff", fontWeight: "700", marginBottom: "8px" } }, `Classe ${c.tipo} • Especial: ${c.especial}`),
+              atributos.map(([lbl, val, pct, cor]) =>
+                e("div", { key: lbl, style: { marginBottom: "6px" } },
+                  e("div", { style: { display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#cbd5e1", fontWeight: "700" } },
+                    e("span", null, lbl), e("span", { style: { color: cor } }, val)
+                  ),
+                  e("div", { style: { width: "100%", height: "7px", background: "#1e293b", borderRadius: "99px", overflow: "hidden", marginTop: "2px" } },
+                    e("div", { style: { width: `${pct}%`, height: "100%", background: cor } })
+                  )
+                )
+              )
+            )
+          ),
+          // Coluna Direita: Lista dos 22 carros + Controles
+          e("div", { style: { display: "flex", flexDirection: "column", justifyContent: "space-between" } },
+            e("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", maxHeight: "310px", overflowY: "auto", paddingRight: "4px" } },
+              LISTA_CARROS.map((item, idx) => {
+                const ativo = idx === carroSelecionado;
+                const corCss = `#${item.cor.toString(16).padStart(6, "0")}`;
+                return e("button", {
+                  key: idx,
+                  onClick: () => setCarroSelecionado(idx),
+                  style: {
+                    display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", borderRadius: "10px",
+                    background: ativo ? "linear-gradient(90deg, rgba(0,229,255,0.25), rgba(255,0,127,0.2))" : "#0f1024",
+                    border: ativo ? "2px solid #00e5ff" : "1px solid rgba(148,163,184,0.2)",
+                    color: "#f8fafc", fontSize: "11px", fontWeight: ativo ? "800" : "600", cursor: "pointer", textAlign: "left"
+                  }
+                },
+                  e("span", { style: { width: "13px", height: "13px", borderRadius: "50%", background: corCss, border: "1px solid #fff", flexShrink: 0 } }),
+                  e("div", { style: { overflow: "hidden" } },
+                    e("div", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.nome),
+                    e("div", { style: { fontSize: "9px", color: "#94a3b8" } }, `${item.velMax} km/h • HP ${item.blindagem}`)
+                  )
+                );
+              })
+            ),
+            e("div", { style: { marginTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+              e("div", { style: { fontSize: "11px", color: "#cbd5e1", textAlign: "left" } },
+                "W/↑ Acelerar • S/↓ Frear • A/D Faixa • Espaço Nitro • 1-4 Quiz"
+              ),
+              e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "INICIAR CORRIDA")
+            )
+          )
         )
       )
     );
@@ -332,100 +439,140 @@ function AppCodeRace() {
   }
 
   if (tela === "FINAL" && resultadoFinal) {
+    const perdeu = resultadoFinal.perdaTotal;
     return e("main", { style: S.page },
-      e("div", { style: S.card },
-        e("span", { style: S.badge }, "CIRCUITO CONCLUÍDO"),
-        e("h1", { style: { fontSize: "38px", fontWeight: "900", margin: "12px 0 20px" } }, "PÓDIO ", e("span", { style: { color: "#ff3d00" } }, "FINAL")),
-        e("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" } },
-          [["POSIÇÃO", `${resultadoFinal.posicao}º`], ["TEMPO", `${resultadoFinal.tempoSegundos}s`], ["ACERTOS", resultadoFinal.acertos], ["PONTUAÇÃO", resultadoFinal.pontuacao]].map(([lbl, val]) =>
-            e("div", { key: lbl, style: { background: "#070c18", padding: "14px", borderRadius: "12px", border: "1px solid rgba(0,229,255,0.2)" } },
+      e("div", { style: { ...S.card, maxWidth: "640px", textAlign: "center" } },
+        e("span", { style: { ...S.badge, color: perdeu ? "#ff4d6d" : "#00e5ff" } }, perdeu ? "CARRO DESTRUÍDO • PERDA TOTAL" : "CORRIDA CONCLUÍDA"),
+        e("h1", { style: { fontSize: "36px", fontWeight: "900", margin: "10px 0 18px", color: perdeu ? "#ff4d6d" : "#fff" } },
+          perdeu ? "FIM DE JOGO (0% HP)" : "PÓDIO FINAL"
+        ),
+        e("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "22px" } },
+          [
+            ["POSIÇÃO", perdeu ? "DNF" : `${resultadoFinal.posicao}º / 22`],
+            ["TAKEDOWNS", resultadoFinal.takedowns || 0],
+            ["ACERTOS QUIZ", resultadoFinal.acertos],
+            ["PONTUAÇÃO", resultadoFinal.pontuacao]
+          ].map(([lbl, val]) =>
+            e("div", { key: lbl, style: { background: "#070614", padding: "14px", borderRadius: "12px", border: "1px solid rgba(0,229,255,0.2)" } },
               e("div", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "800" } }, lbl),
               e("div", { style: { fontSize: "26px", color: "#00e5ff", fontWeight: "900", marginTop: "4px" } }, val)
             )
           )
         ),
-        e("button", { style: S.btnPrimary, onClick: () => window.location.reload() }, "CORRER NOVAMENTE")
+        e("button", { style: S.btnPrimary, onClick: () => window.location.reload() }, "VOLTAR PARA A GARAGEM")
       )
     );
   }
-  const q = perguntas[indicePergunta % perguntas.length];
+  const listaAtivaHUD = (typeof perguntas !== "undefined" && perguntas.length) ? perguntas : BANCO_PERGUNTAS;
+  const q = listaAtivaHUD[indicePergunta % listaAtivaHUD.length];
+  const tituloVolta = VOLTAS_INFO?.[q.volta] || `Tema: ${q.tema || "Programação"}`;
   const letras = ["A", "B", "C", "D"];
+  const pctVida = Math.max(0, Math.min(100, (hud.vida / (hud.vidaMax || 100)) * 100));
   return e("main", { style: { ...S.page, justifyContent: "space-between" } },
+    // HUD Superior com Barra de Vida (Ciclo de Vida do Carro)
     e("header", { style: S.hudGrid },
-      e("div", { style: S.hudBox }, e("span", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "700" } }, "POSIÇÃO"), e("strong", { style: { fontSize: "20px", color: "#00e5ff" } }, `${hud.posicao}º / 22`)),
-      e("div", { style: S.hudBox }, e("span", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "700" } }, "VELOCIDADE"), e("strong", { style: { fontSize: "20px", color: pedal.frear ? "#ef4444" : pedal.acelerar ? "#22c55e" : "#f8fafc" } }, `${hud.velocidade} km/h`)),
       e("div", { style: S.hudBox },
-        e("span", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "700" } }, `DISTÂNCIA (${hud.km})`),
+        e("span", { style: { fontSize: "10px", color: "#94a3b8", fontWeight: "800" } }, "POSIÇÃO"),
+        e("strong", { style: { fontSize: "20px", color: "#00e5ff" } }, `${hud.posicao}º / 22`)
+      ),
+      e("div", { style: S.hudBox },
+        e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+          e("span", { style: { fontSize: "10px", color: "#94a3b8", fontWeight: "800" } }, "BLINDAGEM (VIDA)"),
+          e("strong", { style: { fontSize: "13px", color: pctVida <= 30 ? "#ff4d6d" : "#22c55e" } }, `${hud.vida} / ${hud.vidaMax} HP`)
+        ),
         e("div", { style: { width: "100%", height: "9px", background: "#1e293b", borderRadius: "99px", overflow: "hidden", marginTop: "5px" } },
-          e("div", { style: { width: `${hud.progresso}%`, height: "100%", background: "linear-gradient(90deg, #0284c7, #00e5ff)" } })
+          e("div", { style: { width: `${pctVida}%`, height: "100%", background: pctVida <= 30 ? "#ef4444" : pctVida <= 60 ? "#facc15" : "#22c55e", transition: "width 0.15s" } })
+        )
+      ),
+      e("div", { style: S.hudBox },
+        e("span", { style: { fontSize: "10px", color: "#94a3b8", fontWeight: "800" } }, `DISTÂNCIA (${hud.km})`),
+        e("div", { style: { width: "100%", height: "9px", background: "#1e293b", borderRadius: "99px", overflow: "hidden", marginTop: "5px" } },
+          e("div", { style: { width: `${hud.progresso}%`, height: "100%", background: "linear-gradient(90deg, #ff007f, #00e5ff)" } })
         )
       ),
       e("div", { style: S.hudBox },
         e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
-          e("span", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "700" } }, `NITRO (${hud.nitroCarga}%)`),
-          e("button", {
-            disabled: hud.nitroCarga < 100 || hud.nitroAtivo,
-            onClick: () => ativarNitro(),
-            style: { padding: "2px 8px", borderRadius: "6px", border: "none", background: hud.nitroCarga >= 100 ? "#ff3d00" : "#1e293b", color: "#fff", fontSize: "11px", fontWeight: "800", cursor: hud.nitroCarga >= 100 ? "pointer" : "not-allowed" }
-          }, "NOS [Espaço]")
+          e("span", { style: { fontSize: "10px", color: "#94a3b8", fontWeight: "800" } }, `NITRO NOS (${hud.nitroCarga}%)`),
+          e("button", { disabled: hud.nitroCarga < 100 || hud.nitroAtivo, onClick: () => ativarNitro(), style: { padding: "2px 8px", borderRadius: "6px", border: "none", background: hud.nitroCarga >= 100 ? "#ff007f" : "#1e293b", color: "#fff", fontSize: "10px", fontWeight: "800", cursor: hud.nitroCarga >= 100 ? "pointer" : "not-allowed" } }, "NOS [Espaço]")
         ),
         e("div", { style: { width: "100%", height: "9px", background: "#1e293b", borderRadius: "99px", overflow: "hidden", marginTop: "5px" } },
           e("div", { style: { width: `${hud.nitroCarga}%`, height: "100%", background: "linear-gradient(90deg, #ff3d00, #facc15)" } })
         )
       ),
       e("div", { style: S.hudBox },
-        e("span", { style: { fontSize: "11px", color: "#94a3b8", fontWeight: "700" } }, "ITEM [Enter / Shift / E]"),
-        e("button", {
-          disabled: !hud.item,
-          onClick: () => { const u = usarItemJogador(); if (u) dispararAlerta(`USOU: ${u.icone} ${u.nome}`); },
-          style: { marginTop: "3px", padding: "5px 8px", borderRadius: "8px", border: "1px solid #00e5ff", background: hud.item ? "rgba(0,229,255,0.18)" : "#0f172a", color: "#fff", fontSize: "12px", fontWeight: "800", cursor: hud.item ? "pointer" : "default" }
-        }, hud.item ? `${hud.item.icone} ${hud.item.nome}` : "📦 Vazio")
+        e("span", { style: { fontSize: "10px", color: "#94a3b8", fontWeight: "800" } }, "ITEM [Enter / E]"),
+        e("button", { disabled: !hud.item, onClick: () => { const u = usarItemJogador(); if (u) dispararAlerta(`USOU: ${u.icone} ${u.nome}`); }, style: { marginTop: "3px", padding: "4px 8px", borderRadius: "8px", border: "1px solid #00e5ff", background: hud.item ? "rgba(0,229,255,0.2)" : "#0f172a", color: "#fff", fontSize: "11px", fontWeight: "800", cursor: hud.item ? "pointer" : "default" } }, hud.item ? `${hud.item.icone} ${hud.item.nome}` : "📦 Vazio")
       )
     ),
-    e("section", { style: S.trackWrap },
+    // TELA COMPLETA DO CARRO 3D COM PERGUNTAS E VELOCÍMETRO REALISTA SOBREPOSTOS
+    e("section", {
+      style: {
+        position: "relative",
+        width: "100%",
+        maxWidth: "1240px",
+        flex: "1",
+        borderRadius: "18px",
+        overflow: "hidden",
+        border: pctVida <= 30 ? "2px solid #ef4444" : hud.nitroAtivo ? "2px solid #ff007f" : "2px solid rgba(0,229,255,0.35)"
+      }
+    },
       e("div", { id: "cena-3d-container", style: { width: "100%", height: "100%" } }),
-      hud.largada !== null && e("div", { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "84px", fontWeight: "900", color: "#fff", textShadow: "0 0 35px #ff3d00", background: "rgba(5,8,17,0.45)" } }, hud.largada),
-      alerta && e("div", { style: { position: "absolute", top: "14px", left: "50%", transform: "translateX(-50%)", background: "rgba(5,8,17,0.92)", border: "1px solid #00e5ff", color: "#00e5ff", padding: "7px 18px", borderRadius: "99px", fontWeight: "800", fontSize: "13px" } }, alerta),
-      e("div", { style: { position: "absolute", bottom: "12px", right: "14px", display: "flex", gap: "8px" } },
-        e("button", {
-          onMouseDown: () => atualizarPedais(false, true),
-          onMouseUp: () => atualizarPedais(false, false),
-          onMouseLeave: () => atualizarPedais(false, false),
-          style: { padding: "10px 16px", borderRadius: "10px", border: "1px solid #ef4444", background: pedal.frear ? "#ef4444" : "rgba(15,23,42,0.85)", color: "#fff", fontWeight: "900", fontSize: "12px", cursor: "pointer" }
-        }, "🛑 FREAR [S / ↓]"),
-        e("button", {
-          onMouseDown: () => atualizarPedais(true, false),
-          onMouseUp: () => atualizarPedais(false, false),
-          onMouseLeave: () => atualizarPedais(false, false),
-          style: { padding: "10px 18px", borderRadius: "10px", border: "1px solid #22c55e", background: pedal.acelerar ? "#22c55e" : "rgba(15,23,42,0.85)", color: "#fff", fontWeight: "900", fontSize: "12px", cursor: "pointer" }
-        }, "⚡ CORRER [W / ↑]")
-      )
-    ),
-    e("section", { style: S.quizBox },
-      e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" } },
-        e("span", { style: S.badge }, `DESAFIO #${indicePergunta + 1} • CLIQUE OU TECLAS 1, 2, 3, 4`),
-        feedbackQuiz && e("span", { style: { color: feedbackQuiz.acertou ? "#4ade80" : "#f87171", fontWeight: "900", fontSize: "13px" } },
-          feedbackQuiz.acertou ? "✔ ACERTOU! +35% NITRO & ITEM" : "✖ ERROU! PERDEU VELOCIDADE"
+      // Pergunta flutuando diretamente na tela do carro (HUD translúcido)
+      e("div", {
+        style: {
+          position: "absolute",
+          top: "12px",
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: "92%",
+          maxWidth: "740px",
+          background: "rgba(9, 7, 22, 0.78)",
+          backdropFilter: "blur(6px)",
+          border: "1px solid rgba(0, 229, 255, 0.4)",
+          borderRadius: "14px",
+          padding: "10px 14px",
+          zIndex: 5
+        }
+      },
+        e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" } },
+          e("span", { style: { fontSize: "10px", fontWeight: "800", color: "#00e5ff" } }, `QUIZ #${(indicePergunta % BANCO_PERGUNTAS.length) + 1} • ${tituloVolta}`),
+          feedbackQuiz && e("span", { style: { color: feedbackQuiz.acertou ? "#4ade80" : "#f87171", fontWeight: "900", fontSize: "12px" } },
+            feedbackQuiz.acertou ? `✔ ACERTOU! +${feedbackQuiz.carga}% NITRO & +6 HP` : "✖ ERROU!"
+          )
+        ),
+        e("div", { style: { fontSize: "14px", fontWeight: "700", color: "#fff", marginBottom: "8px" } }, q.enunciado),
+        e("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
+          q.alternativas.map((alt, i) => {
+            let bg = "rgba(15, 23, 42, 0.85)", borda = "1px solid rgba(148,163,184,0.35)";
+            if (feedbackQuiz) {
+              if (i === feedbackQuiz.correta) { bg = "rgba(34,197,94,0.45)"; borda = "1px solid #22c55e"; }
+              else if (i === feedbackQuiz.escolhida) { bg = "rgba(239,68,68,0.45)"; borda = "1px solid #ef4444"; }
+            }
+            return e("button", {
+              key: i,
+              onClick: () => responder(i),
+              style: {
+                display: "flex", alignItems: "center", gap: "8px", background: bg, border: borda,
+                borderRadius: "8px", padding: "6px 10px", color: "#f8fafc", fontSize: "12px",
+                fontWeight: "600", cursor: "pointer", textAlign: "left"
+              }
+            },
+              e("span", { style: { background: "#00e5ff", color: "#050811", fontWeight: "900", fontSize: "11px", padding: "1px 6px", borderRadius: "5px" } }, `${letras[i]} (${i + 1})`),
+              e("span", null, alt)
+            );
+          })
         )
       ),
-      e("h2", { style: { fontSize: "17px", fontWeight: "700", color: "#ffffff", marginBottom: "10px" } }, q.enunciado),
-      e("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
-        q.alternativas.map((alt, i) => {
-          let bg = "#111b33";
-          let borda = "1px solid rgba(148,163,184,0.3)";
-          if (feedbackQuiz) {
-            if (i === feedbackQuiz.correta) { bg = "rgba(34,197,94,0.28)"; borda = "1px solid #22c55e"; }
-            else if (i === feedbackQuiz.escolhida) { bg = "rgba(239,68,68,0.28)"; borda = "1px solid #ef4444"; }
-          }
-          return e("button", {
-            key: i,
-            onClick: () => responder(i),
-            style: { display: "flex", alignItems: "center", gap: "10px", background: bg, border: borda, borderRadius: "10px", padding: "9px 12px", color: "#f8fafc", fontSize: "14px", fontWeight: "600", cursor: "pointer", textAlign: "left" }
-          },
-            e("span", { style: { background: "#00e5ff", color: "#050811", fontWeight: "900", fontSize: "12px", padding: "2px 8px", borderRadius: "6px" } }, `${letras[i]} (${i + 1})`),
-            e("span", null, alt)
-          );
-        })
+      alerta && e("div", { style: { position: "absolute", top: "148px", left: "50%", transform: "translateX(-50%)", background: "rgba(9,7,22,0.92)", border: "1px solid #ff007f", color: "#fff", padding: "6px 16px", borderRadius: "99px", fontWeight: "800", fontSize: "12px", zIndex: 6 } }, alerta),
+      hud.largada !== null && e("div", { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "84px", fontWeight: "900", color: "#fff", textShadow: "0 0 35px #ff007f", background: "rgba(5,8,17,0.45)", zIndex: 10 } }, hud.largada),
+      // Velocímetro Realista Analógico + Digital no canto inferior esquerdo
+      e("div", { style: { position: "absolute", bottom: "14px", left: "16px", zIndex: 5 } },
+        e(VelocimetroRealista, { velocidade: hud.velocidade, nitroAtivo: hud.nitroAtivo })
+      ),
+      // Pedais no canto inferior direito
+      e("div", { style: { position: "absolute", bottom: "16px", right: "16px", display: "flex", gap: "8px", zIndex: 5 } },
+        e("button", { onMouseDown: () => atualizarPedais(false, true), onMouseUp: () => atualizarPedais(false, false), onMouseLeave: () => atualizarPedais(false, false), style: { padding: "11px 16px", borderRadius: "10px", border: "1px solid #ef4444", background: pedal.frear ? "#ef4444" : "rgba(15,23,42,0.85)", color: "#fff", fontWeight: "900", fontSize: "12px", cursor: "pointer" } }, "🛑 FREAR [S / ↓]"),
+        e("button", { onMouseDown: () => atualizarPedais(true, false), onMouseUp: () => atualizarPedais(false, false), onMouseLeave: () => atualizarPedais(false, false), style: { padding: "11px 18px", borderRadius: "10px", border: "1px solid #22c55e", background: pedal.acelerar ? "#22c55e" : "rgba(15,23,42,0.85)", color: "#fff", fontWeight: "900", fontSize: "12px", cursor: "pointer" } }, "⚡ CORRER [W / ↑]")
       )
     )
   );
