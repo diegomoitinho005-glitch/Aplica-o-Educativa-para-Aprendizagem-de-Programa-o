@@ -23,6 +23,88 @@ const bancoPerguntas = [
 ];
 const e = React.createElement;
 function AppCodeRace() {
+  const [perguntas, setPerguntas] = useState(bancoPerguntas);
+  const [ranking, setRanking] = useState([]);
+  const [nomeAluno, setNomeAluno] = useState("");
+  const [novaPergunta, setNovaPergunta] = useState({
+    enunciado: "",
+    alt0: "",
+    alt1: "",
+    alt2: "",
+    alt3: "",
+    correta: 0
+  });
+
+  const API_URL = "http://localhost:3000";
+
+  
+  const carregarDadosBackend = async () => {
+    try {
+      const [resPerguntas, resRanking] = await Promise.all([
+        fetch(`${API_URL}/perguntas`),
+        fetch(`${API_URL}/ranking`)
+      ]);
+      if (resPerguntas.ok) {
+        const dadosP = await resPerguntas.json();
+        if (dadosP.length > 0) setPerguntas(dadosP);
+      }
+      if (resRanking.ok) {
+        const dadosR = await resRanking.json();
+        setRanking(dadosR);
+      }
+    } catch (err) {
+      console.warn("Backend offline, usando perguntas locais:", err);
+    }
+  };
+
+  useEffect(() => {
+    carregarDadosBackend();
+  }, []);
+
+  
+  const cadastrarPergunta = async (ev) => {
+    ev.preventDefault();
+    const payload = {
+      enunciado: novaPergunta.enunciado,
+      alternativas: [novaPergunta.alt0, novaPergunta.alt1, novaPergunta.alt2, novaPergunta.alt3],
+      correta: Number(novaPergunta.correta)
+    };
+
+    try {
+      const res = await fetch(`${API_URL}/perguntas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        alert("Pergunta cadastrada com sucesso!");
+        setNovaPergunta({ enunciado: "", alt0: "", alt1: "", alt2: "", alt3: "", correta: 0 });
+        carregarDadosBackend();
+      }
+    } catch (err) {
+      alert("Erro ao conectar com o servidor.");
+    }
+  };
+
+  
+  const salvarResultadoCorrida = async (resultado) => {
+    try {
+      await fetch(`${API_URL}/ranking`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aluno: nomeAluno || "Piloto Anônimo",
+          posicao: resultado.posicao || hud.posicao,
+          tempo: resultado.tempoSegundos ? `${resultado.tempoSegundos}s` : "0s",
+          acertos: resultado.acertos || 0
+        })
+      });
+      carregarDadosBackend();
+    } catch (err) {
+      console.error("Erro ao salvar ranking:", err);
+    }
+  };
+
   const [tela, setTela] = useState("INICIO");
   const [indicePergunta, setIndicePergunta] = useState(0);
   const [feedbackQuiz, setFeedbackQuiz] = useState(null);
@@ -54,7 +136,7 @@ function AppCodeRace() {
   };
   const responder = (idxEscolhido) => {
     if (feedbackQuiz !== null) return;
-    const questao = bancoPerguntas[indicePergunta % bancoPerguntas.length];
+    const questao = perguntas[indicePergunta % perguntas.length];
     const acertou = idxEscolhido === questao.correta;
     setFeedbackQuiz({ acertou, escolhida: idxEscolhido, correta: questao.correta });
     if (acertou) {
@@ -137,6 +219,10 @@ function AppCodeRace() {
     return () => cancelAnimationFrame(animRef.current);
   }, [tela]);
   const S = {
+    btnSecondary: { background: "transparent", color: "#00e5ff", border: "1px solid #00e5ff", borderRadius: "12px", padding: "12px 24px", fontSize: "14px", fontWeight: "700", cursor: "pointer", marginTop: "12px" },
+    input: { width: "100%", padding: "10px 12px", marginBottom: "8px", borderRadius: "8px", border: "1px solid rgba(0,229,255,0.3)", background: "#070c18", color: "#fff", fontSize: "14px" },
+    table: { width: "100%", borderCollapse: "collapse", marginTop: "12px", color: "#fff", fontSize: "14px", textAlign: "left" },
+    thTd: { padding: "8px 10px", borderBottom: "1px solid rgba(255,255,255,0.1)" },
     page: { width: "100%", height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "radial-gradient(circle at 50% 0%, #111c38 0%, #050811 75%)", padding: "12px" },
     card: { background: "rgba(11, 18, 34, 0.94)", border: "1px solid rgba(0, 229, 255, 0.35)", borderRadius: "20px", padding: "32px", maxWidth: "660px", width: "100%", textAlign: "center", boxShadow: "0 24px 60px rgba(0,0,0,0.85)" },
     badge: { display: "inline-block", padding: "5px 14px", borderRadius: "999px", fontSize: "12px", fontWeight: "800", letterSpacing: "1px", color: "#00e5ff", background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.35)" },
@@ -146,12 +232,12 @@ function AppCodeRace() {
     trackWrap: { position: "relative", width: "100%", maxWidth: "1180px", flex: "1", minHeight: "250px", margin: "8px 0", borderRadius: "16px", overflow: "hidden", border: hud.nitroAtivo ? "2px solid #ff3d00" : "2px solid rgba(0,229,255,0.3)" },
     quizBox: { width: "100%", maxWidth: "1180px", background: "#0b1324", border: "1px solid rgba(0,229,255,0.3)", borderRadius: "16px", padding: "14px 18px" }
   };
-  if (tela === "INICIO") {
+    if (tela === "INICIO") {
     return e("main", { style: S.page },
       e("div", { style: S.card },
         e("span", { style: S.badge }, "REACT 18 • WEBGL 3D • 22 CARROS"),
         e("h1", { style: { fontSize: "40px", fontWeight: "900", margin: "12px 0" } }, "CODE", e("span", { style: { color: "#ff3d00" } }, "RACE"), ": VELOZES 3D"),
-        e("div", { style: { textAlign: "left", background: "#070c18", padding: "14px 18px", borderRadius: "12px", border: "1px solid rgba(0,229,255,0.2)", marginBottom: "22px", fontSize: "13px", color: "#cbd5e1", lineHeight: "1.7" } },
+        e("div", { style: { textAlign: "left", background: "#070c18", padding: "14px 18px", borderRadius: "12px", border: "1px solid rgba(0,229,255,0.2)", marginBottom: "18px", fontSize: "13px", color: "#cbd5e1", lineHeight: "1.7" } },
           e("div", null, "⚡ ", e("strong", { style: { color: "#22c55e" } }, "W ou ↑:"), " Acelera o carro"),
           e("div", null, "🛑 ", e("strong", { style: { color: "#ef4444" } }, "S ou ↓:"), " Freia o carro"),
           e("div", null, "↔️ ", e("strong", { style: { color: "#00e5ff" } }, "A / D ou ← / →:"), " Troca de faixa na pista"),
@@ -159,10 +245,92 @@ function AppCodeRace() {
           e("div", null, "📦 ", e("strong", { style: { color: "#facc15" } }, "Enter / Shift / E:"), " Usa o item coletado"),
           e("div", null, "💻 ", e("strong", { style: { color: "#38bdf8" } }, "Teclas 1, 2, 3, 4 ou Clique:"), " Responde o quiz de código")
         ),
-        e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "LIGAR MOTOR 3D")
+        e("input", {
+          style: { ...S.input, maxWidth: "340px", textAlign: "center", marginBottom: "16px" },
+          placeholder: "Digite seu nome de piloto...",
+          value: nomeAluno,
+          onChange: (ev) => setNomeAluno(ev.target.value)
+        }),
+        e("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" } },
+          e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "LIGAR MOTOR 3D"),
+          e("button", { style: S.btnSecondary, onClick: () => setTela("PROFESSOR") }, "ÁREA DO PROFESSOR / GESTÃO")
+        )
       )
     );
   }
+
+    if (tela === "PROFESSOR") {
+    return e("main", { style: { ...S.page, height: "auto", minHeight: "100vh", padding: "24px" } },
+      e("div", { style: { ...S.card, maxWidth: "900px", textAlign: "left" } },
+        e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" } },
+          e("h2", { style: { color: "#00e5ff", margin: 0 } }, "Painel do Professor"),
+          e("button", { style: { ...S.btnSecondary, marginTop: 0 }, onClick: () => setTela("INICIO") }, "← Voltar ao Menu")
+        ),
+
+        
+        e("form", { onSubmit: cadastrarPergunta, style: { marginBottom: "32px" } },
+          e("h3", { style: { color: "#fff", marginBottom: "12px" } }, "Cadastrar Nova Pergunta"),
+          e("input", {
+            style: S.input,
+            placeholder: "Enunciado da questão...",
+            required: true,
+            value: novaPergunta.enunciado,
+            onChange: (ev) => setNovaPergunta({ ...novaPergunta, enunciado: ev.target.value })
+          }),
+          [0, 1, 2, 3].map((idx) =>
+            e("input", {
+              key: idx,
+              style: S.input,
+              placeholder: `Alternativa ${idx + 1}`,
+              required: true,
+              value: novaPergunta[`alt${idx}`],
+              onChange: (ev) => setNovaPergunta({ ...novaPergunta, [`alt${idx}`]: ev.target.value })
+            })
+          ),
+          e("div", { style: { display: "flex", gap: "12px", alignItems: "center", marginTop: "8px" } },
+            e("label", { style: { color: "#ccc", fontSize: "14px" } }, "Alternativa Correta:"),
+            e("select", {
+              style: { ...S.input, width: "auto", marginBottom: 0 },
+              value: novaPergunta.correta,
+              onChange: (ev) => setNovaPergunta({ ...novaPergunta, correta: ev.target.value })
+            },
+              e("option", { value: 0 }, "Alternativa 1"),
+              e("option", { value: 1 }, "Alternativa 2"),
+              e("option", { value: 2 }, "Alternativa 3"),
+              e("option", { value: 3 }, "Alternativa 4")
+            ),
+            e("button", { type: "submit", style: { ...S.btnPrimary, padding: "10px 20px", fontSize: "14px" } }, "Salvar no Banco")
+          )
+        ),
+
+        
+        e("h3", { style: { color: "#fff", marginBottom: "8px" } }, "Desempenho dos Alunos (Ranking)"),
+        ranking.length === 0
+          ? e("p", { style: { color: "#888" } }, "Nenhuma corrida registrada no banco de dados ainda.")
+          : e("table", { style: S.table },
+              e("thead", null,
+                e("tr", { style: { color: "#00e5ff" } },
+                  e("th", { style: S.thTd }, "Aluno"),
+                  e("th", { style: S.thTd }, "Posição"),
+                  e("th", { style: S.thTd }, "Acertos"),
+                  e("th", { style: S.thTd }, "Data")
+                )
+              ),
+              e("tbody", null,
+                ranking.map((item, i) =>
+                  e("tr", { key: i },
+                    e("td", { style: S.thTd }, item.aluno),
+                    e("td", { style: S.thTd }, `${item.posicao}º lugar`),
+                    e("td", { style: S.thTd }, item.acertos),
+                    e("td", { style: S.thTd }, new Date(item.data || Date.now()).toLocaleDateString("pt-BR"))
+                  )
+                )
+              )
+            )
+      )
+    );
+  }
+
   if (tela === "FINAL" && resultadoFinal) {
     return e("main", { style: S.page },
       e("div", { style: S.card },
@@ -180,7 +348,7 @@ function AppCodeRace() {
       )
     );
   }
-  const q = bancoPerguntas[indicePergunta % bancoPerguntas.length];
+  const q = perguntas[indicePergunta % perguntas.length];
   const letras = ["A", "B", "C", "D"];
   return e("main", { style: { ...S.page, justifyContent: "space-between" } },
     e("header", { style: S.hudGrid },
