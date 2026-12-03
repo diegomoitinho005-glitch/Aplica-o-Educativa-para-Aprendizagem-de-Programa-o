@@ -48,7 +48,7 @@ function criarEstadoInicial(indiceCarro = 0) {
       velocidadeKmh: 0,
       velCruzeiro: 112,
       velAcelerando: Math.round(185 + ((specs.velMax || 380) - 350) * 0.55),
-      velNitro: specs.velMax || 390,
+      velNitro: (specs.velMax || 390) + Number(localStorage.getItem('cr_nitro_bonus') || 0),
       taxaAcel: 0.065 + ((specs.acel || 90) / 100) * 0.035,
       vida: vidaMax,
       vidaMax,

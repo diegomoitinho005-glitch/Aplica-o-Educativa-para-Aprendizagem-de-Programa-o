@@ -164,7 +164,18 @@ function AppCodeRace() {
   };
 
   const [tela, setTela] = useState("INICIO");
-  const [carroSelecionado, setCarroSelecionado] = useState(0);
+  const [carroSelecionado, setCarroSelecionado] = useState(17);
+  const [bonusNitro, setBonusNitro] = useState(() => Number(localStorage.getItem("cr_nitro_bonus") || 0));
+  const melhorarNitro = () => {
+    const custo = 250 + bonusNitro * 15;
+    if (moedas < custo) { alert(`Você precisa de ${custo} (vença corridas para ganhar)!`); return; }
+    const novoSaldo = moedas - custo;
+    const novoBonus = bonusNitro + 10;
+    setMoedas(novoSaldo);
+    setBonusNitro(novoBonus);
+    localStorage.setItem("cr_moedas_v2", String(novoSaldo));
+    localStorage.setItem("cr_nitro_bonus", String(novoBonus));
+  };
   const [indicePergunta, setIndicePergunta] = useState(0);
   const [feedbackQuiz, setFeedbackQuiz] = useState(null);
   const [alerta, setAlerta] = useState("");
