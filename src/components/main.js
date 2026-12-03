@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+﻿import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   iniciarCorrida,
@@ -80,7 +80,7 @@ function VelocimetroRealista({ velocidade, nitroAtivo }) {
   );
 }
 function AppCodeRace() {
-  const [perguntas, setPerguntas] = useState(bancoPerguntas);
+  const [perguntas, setPerguntas] = useState(BANCO_PERGUNTAS);
   const [ranking, setRanking] = useState([]);
   const [nomeAluno, setNomeAluno] = useState("");
   const [novaPergunta, setNovaPergunta] = useState({
@@ -276,7 +276,7 @@ function AppCodeRace() {
         largada: estado.contagemLargada
       });
       if (estado.finalizada && estado.resultadoRanking) {
-        setResultadoFinal(estado.resultadoRanking);
+        setResultadoFinal(estado.resultadoRanking); salvarResultadoCorrida(estado.resultadoRanking);
         setTela("FINAL");
         return;
       }
@@ -358,7 +358,19 @@ function AppCodeRace() {
               e("div", { style: { fontSize: "11px", color: "#cbd5e1", textAlign: "left" } },
                 "W/↑ Acelerar • S/↓ Frear • A/D Faixa • Espaço Nitro • 1-4 Quiz"
               ),
-              e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "INICIAR CORRIDA")
+              e("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" } },
+                e("input", {
+                  style: { ...S.input, width: "160px", marginBottom: 0, padding: "10px 12px", fontSize: "12px" },
+                  placeholder: "Seu nome (Piloto)...",
+                  value: nomeAluno,
+                  onChange: (ev) => setNomeAluno(ev.target.value)
+                }),
+                e("button", {
+                  style: { ...S.btnSecondary, marginTop: 0, padding: "11px 14px", fontSize: "12px" },
+                  onClick: () => setTela("PROFESSOR")
+                }, "ÁREA DO PROFESSOR"),
+                e("button", { style: S.btnPrimary, onClick: () => setTela("JOGO") }, "INICIAR CORRIDA")
+              )
             )
           )
         )
@@ -578,3 +590,4 @@ function AppCodeRace() {
   );
 }
 createRoot(document.getElementById("root")).render(e(AppCodeRace));
+
