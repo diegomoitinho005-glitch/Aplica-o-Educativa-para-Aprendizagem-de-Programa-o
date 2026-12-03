@@ -141,6 +141,23 @@ export class MotorPista3D {
     this.escudoMesh.visible = false;
     this.carroGroup.add(this.escudoMesh);
     this.criarPoolsObjetos();
+    this.grupoPortais = new THREE.Group();
+    const coresPortais = [0x00e5ff, 0xfacc15, 0xff007f];
+    POSICAO_X_FAIXAS.forEach((px, idx) => {
+      const arco = new THREE.Mesh(
+        new THREE.BoxGeometry(2.75, 2.6, 0.25),
+        new THREE.MeshBasicMaterial({ color: coresPortais[idx], transparent: true, opacity: 0.38 })
+      );
+      arco.position.set(px, 1.3, 0);
+      const borda = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.8, 2.65, 0.3)),
+        new THREE.LineBasicMaterial({ color: 0xffffff })
+      );
+      borda.position.set(px, 1.3, 0);
+      this.grupoPortais.add(arco, borda);
+    });
+    this.grupoPortais.visible = false;
+    this.scene.add(this.grupoPortais);
     window.addEventListener("resize", () => this.redimensionar());
   }
   construirPistaViceCity() {
@@ -328,7 +345,14 @@ export class MotorPista3D {
         m.position.set(POSICAO_X_FAIXAS[a.faixa], 0.35, 1.5 + dZ);
       }
     });
-    const fovAlvo = nitro ? 76 : 60 + (vel / 420) * 6;
+    if (estado.portalAtivo) {
+      const dZPortal = (estado.jogador.x - estado.portalAtivo.x) * 0.85;
+      this.grupoPortais.visible = true;
+      this.grupoPortais.position.z = 1.5 + dZPortal;
+    } else {
+      this.grupoPortais.visible = false;
+    }
+    const fovAlvo = estado.bulletTime ? 52 : (nitro ? 76 : 60 + (vel / 420) * 6);
     this.camera.fov += (fovAlvo - this.camera.fov) * 0.12;
     this.shake = Math.max(0, this.shake - delta * 1.8);
     const tremorX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;

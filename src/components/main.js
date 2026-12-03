@@ -80,6 +80,7 @@ function VelocimetroRealista({ velocidade, nitroAtivo }) {
   );
 }
 function AppCodeRace() {
+  const [pausado, setPausado] = useState(false);
   const [perguntas, setPerguntas] = useState(BANCO_PERGUNTAS);
   const [ranking, setRanking] = useState([]);
   const [nomeAluno, setNomeAluno] = useState("");
@@ -227,6 +228,7 @@ function AppCodeRace() {
   useEffect(() => {
     const onKeyDown = (ev) => {
       if (tela !== "JOGO") return;
+      if (ev.code === "Escape" || ev.code === "KeyP") { ev.preventDefault(); setPausado(p => !p); return; }
       if (ev.code === "KeyW" || ev.code === "ArrowUp") { ev.preventDefault(); atualizarPedais(true, teclasRef.current.frear); }
       else if (ev.code === "KeyS" || ev.code === "ArrowDown") { ev.preventDefault(); atualizarPedais(teclasRef.current.acelerar, true); }
       else if (ev.code === "Space") { ev.preventDefault(); ativarNitro(); }
@@ -254,6 +256,7 @@ function AppCodeRace() {
     motorRef.current = new MotorPista3D("cena-3d-container", carroSelecionado);
     iniciarCorrida(() => dispararAlerta("🏁 LARGADA! CUIDADO COM A BLINDAGEM DO CARRO!"), carroSelecionado);
     const loop = () => {
+      if (pausado) { animRef.current = requestAnimationFrame(loop); return; }
       const estado = atualizarCorrida();
       if (motorRef.current) motorRef.current.renderizar(estado);
       if (estado.eventoColisao && performance.now() - estado.eventoColisao.tempo < 45) {
@@ -284,7 +287,7 @@ function AppCodeRace() {
     };
     animRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animRef.current);
-  }, [tela, carroSelecionado]);
+  }, [tela, carroSelecionado, pausado]);
   const S = {
     btnSecondary: { background: "transparent", color: "#00e5ff", border: "1px solid #00e5ff", borderRadius: "12px", padding: "12px 24px", fontSize: "14px", fontWeight: "700", cursor: "pointer", marginTop: "12px" },
     input: { width: "100%", padding: "10px 12px", marginBottom: "8px", borderRadius: "8px", border: "1px solid rgba(0,229,255,0.3)", background: "#070c18", color: "#fff", fontSize: "14px" },
@@ -423,7 +426,14 @@ function AppCodeRace() {
         ),
 
         
-        e("h3", { style: { color: "#fff", marginBottom: "8px" } }, "Desempenho dos Alunos (Ranking)"),
+        e("h3", { style: { color: "#fff", marginBottom: "8px" } }, "Perguntas Cadastradas no Banco (${perguntas.length})"),
+        e("div", { style: { maxHeight: "220px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", marginBottom: "24px" } },
+          perguntas.map((p, idx) => e("div", { key: p.id || idx, style: { background: "#070c18", border: "1px solid rgba(0,229,255,0.25)", borderRadius: "8px", padding: "10px 12px" } },
+            e("div", { style: { fontWeight: "700", color: "#fff", fontSize: "13px" } }, `${idx + 1}. ${p.enunciado}`),
+            e("div", { style: { fontSize: "12px", color: "#38bdf8", marginTop: "4px" } }, `Correta: ${p.alternativas ? p.alternativas[p.correta] : ""}`)
+          ))
+        ),
+        e("h3", { style: { color: "#fff", marginBottom: "12px" } }, "Desempenho dos Alunos (Ranking)"),
         ranking.length === 0
           ? e("p", { style: { color: "#888" } }, "Nenhuma corrida registrada no banco de dados ainda.")
           : e("table", { style: S.table },
@@ -576,6 +586,17 @@ function AppCodeRace() {
         )
       ),
       alerta && e("div", { style: { position: "absolute", top: "148px", left: "50%", transform: "translateX(-50%)", background: "rgba(9,7,22,0.92)", border: "1px solid #ff007f", color: "#fff", padding: "6px 16px", borderRadius: "99px", fontWeight: "800", fontSize: "12px", zIndex: 6 } }, alerta),
+      e("button", { onClick: () => setPausado(true), style: { position: "fixed", top: "14px", right: "16px", zIndex: 50, padding: "8px 14px", borderRadius: "10px", border: "1px solid #00e5ff", background: "rgba(15,23,42,0.88)", color: "#fff", fontWeight: "800", cursor: "pointer" } }, "⏸ Pausar"),
+      pausado && e("div", { style: { position: "fixed", inset: 0, zIndex: 100, background: "rgba(3,7,18,0.84)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center" } },
+        e("div", { style: { background: "#0f172a", border: "2px solid #00e5ff", borderRadius: "16px", padding: "28px 32px", textAlign: "center", minWidth: "300px" } },
+          e("h2", { style: { color: "#00e5ff", marginBottom: "8px" } }, "Jogo Pausado"),
+          e("p", { style: { color: "#94a3b8", marginBottom: "20px", fontSize: "14px" } }, "O que deseja fazer?"),
+          e("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } },
+            e("button", { onClick: () => setPausado(false), style: { padding: "12px", borderRadius: "10px", border: "none", background: "#00e5ff", color: "#030712", fontWeight: "900", cursor: "pointer" } }, "▶ Retomar Corrida"),
+            e("button", { onClick: () => { setPausado(false); setTela("INICIO"); }, style: { padding: "12px", borderRadius: "10px", border: "1px solid #ff4d6d", background: "rgba(255,77,109,0.15)", color: "#ff4d6d", fontWeight: "800", cursor: "pointer" } }, "↩ Voltar ao Menu")
+          )
+        )
+      ),
       hud.largada !== null && e("div", { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "84px", fontWeight: "900", color: "#fff", textShadow: "0 0 35px #ff007f", background: "rgba(5,8,17,0.45)", zIndex: 10 } }, hud.largada),
       // Velocímetro Realista Analógico + Digital no canto inferior esquerdo
       e("div", { style: { position: "absolute", bottom: "14px", left: "16px", zIndex: 5 } },
