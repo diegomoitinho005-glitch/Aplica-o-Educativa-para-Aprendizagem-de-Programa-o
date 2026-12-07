@@ -1,0 +1,1449 @@
+﻿=== CORRIDA.JS ===
+import { LISTA_CARROS } from "./carros3D.js";
+const DISTANCIA_PISTA = 10000;
+const VELOCIDADE_CRUZEIRO = 220;
+const VELOCIDADE_FREIO = 55;
+const VELOCIDADE_ACELERANDO = 350;
+const VELOCIDADE_NITRO = 315;
+const COMPRIMENTO_CARRO = 5.4;
+const ITENS_DISPONIVEIS = [
+  { id: "TURBO", nome: "Turbo NOS", icone: "ðŸ”¥" },
+  { id: "ESCUDO", nome: "Firewall", icone: "ðŸ›¡ï¸" },
+  { id: "REPARO", nome: "Reparo +35%", icone: "ðŸ”§" },
+  { id: "ARMADILHA", nome: "Bug na Pista", icone: "âš ï¸" }
+];
+let estado = null;
+function criarEstadoInicial(indiceCarro = 0) {
+  const specs = LISTA_CARROS[indiceCarro] || LISTA_CARROS[0];
+  const vidaMax = Math.round(80 + (specs.blindagem || 80) * 0.4); // 108 a 120 HP
+  const adversarios = Array.from({ length: 21 }, (_, i) => ({
+    id: i + 1,
+    x: 42 + (i % 7) * 72 + Math.floor(i / 7) * 20,
+    faixa: i % 3,
+    velocidadeBase: 118 + (i % 7) * 11,
+    velocidadeAtual: 118 + (i % 7) * 11,
+    nitroAtivo: false,
+    fimNitro: 0,
+    proximoNitro: performance.now() + 4000 + (i * 1100),
+    atordoado: false,
+    fimAtordoado: 0
+  }));
+  const caixasPista = Array.from({ length: 24 }, (_, i) => ({
+    x: 240 + i * 330,
+    faixa: (i * 2) % 3,
+    ativa: true
+  }));
+  return {
+    iniciada: false,
+    finalizada: false,
+    derrotaPorDano: false,
+    contagemLargada: 3,
+    tempoInicio: 0,
+    acertos: 0,
+    takedowns: 0,
+    eventoColisao: null,
+    specsCarro: specs,
+    jogador: {
+      x: 0,
+      faixa: 1,
+      velocidadeKmh: 0,
+      velCruzeiro: 112,
+      velAcelerando: Math.round(185 + ((specs.velMax || 380) - 350) * 0.55),
+      velNitro: specs.velMax || 390,
+      taxaAcel: 0.065 + ((specs.acel || 90) / 100) * 0.035,
+      vida: vidaMax,
+      vidaMax,
+      acelerando: false,
+      freando: false,
+      atordoado: false,
+      protegido: false,
+      cooldownBatida: 0
+    },
+    nitro: { carga: 25, ativo: false, fimNitro: 0 },
+    itemAtual: null,
+    adversarios,
+    caixasPista,
+    armadilhasPista: [],
+    posicaoAtual: 22,
+    quilometragem: {
+      kmPercorridos: 0,
+      kmTotal: DISTANCIA_PISTA / 1000,
+      porcentagemConcluida: 0
+    },
+    resultadoRanking: null
+  };
+}
+export function iniciarCorrida(onLargada, indiceCarro = 0) {
+  estado = criarEstadoInicial(indiceCarro);
+  let passo = 3;
+  estado.contagemLargada = passo;
+  const timer = setInterval(() => {
+    passo--;
+    if (passo > 0) {
+      estado.contagemLargada = passo;
+    } else if (passo === 0) {
+      estado.contagemLargada = "VAI!";
+      estado.iniciada = true;
+      estado.tempoInicio = performance.now();
+      if (onLargada) onLargada();
+    } else {
+      estado.contagemLargada = null;
+      clearInterval(timer);
+    }
+  }, 700);
+}
+export function definirPedaisJogador(acelerar, frear) {
+  if (!estado) return;
+  estado.jogador.acelerando = Boolean(acelerar);
+  estado.jogador.freando = Boolean(frear);
+}
+function aplicarDanoJogador(dano, agora, faixaImpacto) {
+  if (estado.jogador.protegido) return;
+  estado.jogador.vida = Math.max(0, estado.jogador.vida - dano);
+  if (estado.jogador.vida <= 0) {
+    estado.finalizada = true;
+    estado.derrotaPorDano = true;
+    const tempoSegundos = Math.max(1, Math.round((agora - estado.tempoInicio) / 1000));
+    estado.resultadoRanking = {
+      posicao: estado.posicaoAtual,
+      tempoSegundos,
+      acertos: estado.acertos,
+      takedowns: estado.takedowns,
+      perdaTotal: true,
+      pontuacao: Math.max(50, estado.acertos * 80 + estado.takedowns * 100)
+    };
+  } else {
+    estado.eventoColisao = {
+      tipo: "BATIDA",
+      dano,
+      vidaRestante: estado.jogador.vida,
+      faixa: faixaImpacto,
+      intensidade: 0.9,
+      tempo: agora
+    };
+  }
+}
+export function mudarFaixaJogador(direcao) {
+  if (!estado || !estado.iniciada || estado.finalizada) return;
+  const novaFaixa = Math.max(0, Math.min(2, estado.jogador.faixa + direcao));
+  if (novaFaixa === estado.jogador.faixa) return;
+  const rivalLateral = estado.adversarios.find(
+    (b) => b.faixa === novaFaixa && Math.abs(b.x - estado.jogador.x) < COMPRIMENTO_CARRO * 0.85
+  );
+  if (rivalLateral) {
+    const agora = performance.now();
+    const faixaEmpurrao = Math.max(0, Math.min(2, novaFaixa + direcao));
+    if (faixaEmpurrao !== novaFaixa) {
+      rivalLateral.faixa = faixaEmpurrao;
+    } else {
+      rivalLateral.x += estado.jogador.velocidadeKmh >= rivalLateral.velocidadeAtual ? 6.5 : -6.5;
+    }
+    rivalLateral.atordoado = true;
+    rivalLateral.fimAtordoado = agora + 1200;
+    if (estado.nitro.ativo || estado.jogador.protegido) {
+      estado.takedowns++;
+      estado.eventoColisao = { tipo: "TAKEDOWN", faixa: novaFaixa, intensidade: 1.0, tempo: agora };
+    } else {
+      estado.jogador.velocidadeKmh = Math.max(60, estado.jogador.velocidadeKmh * 0.8);
+      aplicarDanoJogador(14, agora, novaFaixa);
+    }
+  }
+  estado.jogador.faixa = novaFaixa;
+}
+export function ativarNitro() {
+  if (!estado || !estado.iniciada || estado.nitro.carga < 100 || estado.nitro.ativo) return;
+  estado.nitro.ativo = true;
+  estado.nitro.carga = 0;
+  estado.nitro.fimNitro = performance.now() + 4200;
+}
+export function processarAcertoQuiz(ganhoNitro = 35) {
+  if (!estado) return null;
+  estado.acertos++;
+  estado.nitro.carga = Math.min(100, estado.nitro.carga + ganhoNitro);
+  // Acertar questÃ£o tambÃ©m recupera um pouco da blindagem
+  estado.jogador.vida = Math.min(estado.jogador.vidaMax, estado.jogador.vida + 6);
+  if (!estado.itemAtual) {
+    estado.itemAtual = ITENS_DISPONIVEIS[Math.floor(Math.random() * ITENS_DISPONIVEIS.length)];
+    return estado.itemAtual;
+  }
+  return null;
+}
+export function processarErroQuiz() {
+  if (!estado || estado.jogador.protegido) return;
+  estado.jogador.atordoado = true;
+  setTimeout(() => {
+    if (estado) estado.jogador.atordoado = false;
+  }, 900);
+}
+export function usarItemJogador() {
+  if (!estado || !estado.itemAtual) return null;
+  const item = estado.itemAtual;
+  estado.itemAtual = null;
+  if (item.id === "TURBO") {
+    estado.nitro.ativo = true;
+    estado.nitro.fimNitro = performance.now() + 3600;
+  } else if (item.id === "ESCUDO") {
+    estado.jogador.protegido = true;
+    setTimeout(() => {
+      if (estado) estado.jogador.protegido = false;
+    }, 6500);
+  } else if (item.id === "REPARO") {
+    estado.jogador.vida = Math.min(estado.jogador.vidaMax, estado.jogador.vida + Math.round(estado.jogador.vidaMax * 0.35));
+  } else if (item.id === "ARMADILHA") {
+    estado.armadilhasPista.push({
+      x: Math.max(0, estado.jogador.x - 10),
+      faixa: estado.jogador.faixa
+    });
+  }
+  return item;
+}
+export function atualizarCorrida() {
+  if (!estado) estado = criarEstadoInicial(0);
+  if (!estado.iniciada || estado.finalizada) return estado;
+  const agora = performance.now();
+  if (estado.nitro.ativo && agora > estado.nitro.fimNitro) {
+    estado.nitro.ativo = false;
+  }
+  // Ritmo mais cadenciado e controlÃ¡vel
+  let velAlvo = estado.jogador.velCruzeiro;
+  if (estado.jogador.freando) velAlvo = 45;
+  else if (estado.jogador.acelerando) velAlvo = estado.jogador.velAcelerando;
+  if (estado.nitro.ativo) velAlvo = estado.jogador.velNitro;
+  if (estado.jogador.atordoado) velAlvo = 75;
+  estado.jogador.velocidadeKmh += (velAlvo - estado.jogador.velocidadeKmh) * estado.jogador.taxaAcel;
+  const metrosPorFrame = (estado.jogador.velocidadeKmh / 3.6) * 0.015;
+  estado.jogador.x += metrosPorFrame;
+  // Coleta de caixas na pista
+  estado.caixasPista.forEach((c) => {
+    if (c.ativa && Math.abs(c.x - estado.jogador.x) < 10 && c.faixa === estado.jogador.faixa) {
+      c.ativa = false;
+      if (!estado.itemAtual) {
+        estado.itemAtual = ITENS_DISPONIVEIS[Math.floor(Math.random() * ITENS_DISPONIVEIS.length)];
+      }
+      setTimeout(() => {
+        c.ativa = true;
+        c.x += 1100;
+      }, 3000);
+    }
+  });
+  // AtualizaÃ§Ã£o dos 21 rivais (com Nitro / Turbo prÃ³prio e colisÃµes sÃ³lidas)
+  let acima = 0;
+  estado.adversarios.forEach((bot) => {
+    if (bot.atordoado && agora > bot.fimAtordoado) bot.atordoado = false;
+    // IA dos rivais ativa Nitro/Turbo periodicamente!
+    if (!bot.nitroAtivo && !bot.atordoado && agora > bot.proximoNitro) {
+      bot.nitroAtivo = true;
+      bot.fimNitro = agora + 2400 + Math.random() * 1400;
+      bot.proximoNitro = agora + 8000 + Math.random() * 7000;
+    }
+    if (bot.nitroAtivo && agora > bot.fimNitro) {
+      bot.nitroAtivo = false;
+    }
+    // Armadilha Bug na Pista
+    estado.armadilhasPista.forEach((arm) => {
+      if (!arm.usada && arm.faixa === bot.faixa && Math.abs(arm.x - bot.x) < 4.5) {
+        arm.usada = true;
+        bot.atordoado = true;
+        bot.nitroAtivo = false;
+        bot.fimAtordoado = agora + 1800;
+        bot.velocidadeAtual = 55;
+      }
+    });
+    const diferenca = bot.x - estado.jogador.x;
+    const fator = diferenca > 180 ? 0.9 : diferenca < -180 ? 1.08 : 1.0;
+    const bonusNitroBot = bot.nitroAtivo ? 1.48 : 1.0;
+    const velBotAlvo = bot.atordoado ? 65 : bot.velocidadeBase * fator * bonusNitroBot;
+    bot.velocidadeAtual += (velBotAlvo - bot.velocidadeAtual) * 0.1;
+    bot.x += (bot.velocidadeAtual / 3.6) * 0.015;
+    // Impede bots de atravessarem outros bots na mesma faixa
+    estado.adversarios.forEach((outro) => {
+      if (outro.id === bot.id || outro.faixa !== bot.faixa) return;
+      const dist = outro.x - bot.x;
+      if (dist > 0 && dist < COMPRIMENTO_CARRO) {
+        if (bot.nitroAtivo) {
+          // Bot com turbo tenta desviar de faixa!
+          const livre = [0, 1, 2].find((f) => f !== bot.faixa);
+          if (livre !== undefined) bot.faixa = livre;
+        } else {
+          bot.x = outro.x - COMPRIMENTO_CARRO;
+          bot.velocidadeAtual = Math.min(bot.velocidadeAtual, outro.velocidadeAtual * 0.95);
+        }
+      }
+    });
+    // COLISÃƒO FÃSICA REAL COM CICLO DE VIDA (HP)
+    if (bot.faixa === estado.jogador.faixa) {
+      const dist = bot.x - estado.jogador.x;
+      if (Math.abs(dist) < COMPRIMENTO_CARRO) {
+        const empurrao = COMPRIMENTO_CARRO - Math.abs(dist) + 0.4;
+        if (estado.nitro.ativo || estado.jogador.protegido) {
+          const alternativas = [0, 1, 2].filter((f) => f !== bot.faixa);
+          bot.faixa = alternativas[Math.floor(Math.random() * alternativas.length)];
+          bot.atordoado = true;
+          bot.fimAtordoado = agora + 1600;
+          bot.velocidadeAtual = 70;
+          estado.takedowns++;
+          estado.eventoColisao = { tipo: "TAKEDOWN", faixa: estado.jogador.faixa, intensidade: 1.0, tempo: agora };
+        } else if (dist >= 0) {
+          estado.jogador.x = bot.x - COMPRIMENTO_CARRO;
+          bot.x += empurrao * 1.35;
+          bot.velocidadeAtual = Math.max(bot.velocidadeAtual, estado.jogador.velocidadeKmh * 0.9);
+          const impacto = Math.max(12, estado.jogador.velocidadeKmh - bot.velocidadeAtual);
+          estado.jogador.velocidadeKmh = Math.max(55, estado.jogador.velocidadeKmh - impacto * 0.6 - 18);
+          if (agora > estado.jogador.cooldownBatida) {
+            estado.jogador.cooldownBatida = agora + 550;
+            const dano = Math.min(28, Math.max(10, Math.round(impacto * 0.25)));
+            aplicarDanoJogador(dano, agora, estado.jogador.faixa);
+          }
+        } else {
+          bot.x = estado.jogador.x - COMPRIMENTO_CARRO;
+          estado.jogador.x += empurrao * 0.75;
+          bot.velocidadeAtual = Math.max(65, bot.velocidadeAtual * 0.72);
+          if (agora > estado.jogador.cooldownBatida) {
+            estado.jogador.cooldownBatida = agora + 550;
+            aplicarDanoJogador(8, agora, estado.jogador.faixa);
+          }
+        }
+      }
+    }
+    if (bot.x > estado.jogador.x) acima++;
+  });
+  estado.armadilhasPista = estado.armadilhasPista.filter((a) => !a.usada);
+  estado.posicaoAtual = acima + 1;
+  const pct = Math.min(100, (estado.jogador.x / DISTANCIA_PISTA) * 100);
+  estado.quilometragem = {
+    kmPercorridos: estado.jogador.x / 1000,
+    kmTotal: DISTANCIA_PISTA / 1000,
+    porcentagemConcluida: pct
+  };
+  if (estado.jogador.x >= DISTANCIA_PISTA && !estado.finalizada) {
+    estado.finalizada = true;
+    const tempoSegundos = Math.max(1, Math.round((agora - estado.tempoInicio) / 1000));
+    estado.resultadoRanking = {
+      posicao: estado.posicaoAtual,
+      tempoSegundos,
+      acertos: estado.acertos,
+      takedowns: estado.takedowns,
+      perdaTotal: false,
+      pontuacao: Math.max(
+        100,
+        (23 - estado.posicaoAtual) * 150 + estado.acertos * 100 + estado.takedowns * 120 - tempoSegundos * 2
+      )
+    };
+  }
+  return estado;
+}
+=== CARROS3D.JS ===
+import * as THREE from 'three';
+export const CONFIG = {
+  pointLightJogador: true,
+  intensidadePointLight: 6,
+  marcadorJogador: true,
+};
+const RAIO_RODA = 0.35;
+const LARGURA_RODA = 0.30;
+const X_RODA = 0.87;
+const U_EIXO_DIANTEIRO = 1.40;
+const U_EIXO_TRASEIRO = -1.34;
+const Z_PONTA_ESCAPE = 2.38;
+const _cacheGeo = new Map();
+function cacheGeo(chave, fabrica) {
+  let g = _cacheGeo.get(chave);
+  if (!g) { g = fabrica(); _cacheGeo.set(chave, g); }
+  return g;
+}
+const _cacheMat = new Map();
+function cacheMat(chave, fabrica) {
+  let m = _cacheMat.get(chave);
+  if (!m) { m = fabrica(); _cacheMat.set(chave, m); }
+  return m;
+}
+const caixa = (l, a, p) =>
+  cacheGeo(`caixa:${l.toFixed(3)}:${a.toFixed(3)}:${p.toFixed(3)}`, () => new THREE.BoxGeometry(l, a, p));
+const caixaChanfrada = (l, a, p, chanfro = 0.03) =>
+  cacheGeo(`bchamfer:${l.toFixed(3)}:${a.toFixed(3)}:${p.toFixed(3)}:${chanfro}`, () => {
+    const hw = Math.max(0.01, l / 2 - chanfro);
+    const hh = Math.max(0.01, a / 2 - chanfro);
+    const s = new THREE.Shape();
+    s.moveTo(-hw, -hh); s.lineTo(hw, -hh); s.lineTo(hw, hh); s.lineTo(-hw, hh); s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: Math.max(0.02, p - chanfro * 2),
+      bevelEnabled: true, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: 2, steps: 1,
+    });
+    g.center();
+    return g;
+  });
+function perfilEsculpido(pontos, largura, bevel = 0.14, segsBevel = 5, suavizar = true, recortarRodas = false) {
+  return cacheGeo("perfReal:" + largura + ":" + bevel + ":" + segsBevel + ":" + suavizar + ":" + recortarRodas + ":" + pontos.join("|"), () => {
+    const forma = new THREE.Shape();
+    const vecs = pontos.map(([u, y]) => new THREE.Vector2(u, y));
+    if (recortarRodas) {
+      // Base inferior com arcos de roda semicirculares reais em U_EIXO_TRASEIRO (-1.34) e U_EIXO_DIANTEIRO (+1.40)
+      const rArco = RAIO_RODA + 0.055;
+      const yBase = vecs[0].y;
+      forma.moveTo(vecs[0].x, yBase);
+      for (const uEixo of [U_EIXO_TRASEIRO, U_EIXO_DIANTEIRO]) {
+        forma.lineTo(uEixo - rArco, yBase);
+        forma.absarc(uEixo, RAIO_RODA * 0.92, rArco, Math.PI, 0, true);
+      }
+      forma.lineTo(vecs[1].x, yBase);
+      for (let i = 2; i < vecs.length - 1; i++) {
+        const atual = vecs[i], prox = vecs[i + 1];
+        forma.quadraticCurveTo(atual.x, atual.y, (atual.x + prox.x) * 0.5, (atual.y + prox.y) * 0.5);
+      }
+      forma.lineTo(vecs[vecs.length - 1].x, vecs[vecs.length - 1].y);
+      forma.closePath();
+    } else if (suavizar && vecs.length >= 4) {
+      forma.moveTo(vecs[0].x, vecs[0].y);
+      for (let i = 1; i < vecs.length - 1; i++) {
+        const atual = vecs[i], prox = vecs[i + 1];
+        forma.quadraticCurveTo(atual.x, atual.y, (atual.x + prox.x) * 0.5, (atual.y + prox.y) * 0.5);
+      }
+      const ultimo = vecs[vecs.length - 1];
+      forma.lineTo(ultimo.x, ultimo.y);
+      forma.closePath();
+    } else {
+      forma.setFromPoints(vecs);
+      forma.closePath();
+    }
+    const profInterna = Math.max(0.1, largura - bevel * 2);
+    const g = new THREE.ExtrudeGeometry(forma, {
+      depth: profInterna, bevelEnabled: bevel > 0, bevelThickness: bevel,
+      bevelSize: bevel * 0.88, bevelSegments: segsBevel, steps: 1, curveSegments: 12,
+    });
+    g.rotateY(Math.PI / 2);
+    g.translate(-profInterna / 2, 0, 0);
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+function janelaLateral(poligono, lado) {
+  return cacheGeo(`jan:${lado}:${poligono.join('|')}`, () => {
+    const pts = poligono.map(([u, y]) => new THREE.Vector2(lado * u, y));
+    const forma = new THREE.Shape();
+    forma.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) forma.lineTo(pts[i].x, pts[i].y);
+    forma.closePath();
+    const g = new THREE.ShapeGeometry(forma, 6);
+    g.rotateY((lado * Math.PI) / 2);
+    return g;
+  });
+}
+const coneChama = (raio) =>
+  cacheGeo(`chama:${raio}`, () => {
+    const g = new THREE.ConeGeometry(raio, 1, 10, 1, true);
+    g.rotateX(Math.PI / 2);
+    g.translate(0, 0, 0.5);
+    return g;
+  });
+let _texCarbono = null;
+function texturaCarbono() {
+  if (_texCarbono || typeof document === 'undefined') return _texCarbono;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 32;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#111318'; ctx.fillRect(0, 0, 32, 32);
+  ctx.fillStyle = '#1d212b'; ctx.fillRect(0, 0, 16, 16); ctx.fillRect(16, 16, 16, 16);
+  ctx.fillStyle = '#262b38'; ctx.fillRect(2, 2, 12, 6); ctx.fillRect(18, 18, 12, 6);
+  _texCarbono = new THREE.CanvasTexture(cv);
+  _texCarbono.wrapS = _texCarbono.wrapT = THREE.RepeatWrapping;
+  _texCarbono.repeat.set(16, 16);
+  return _texCarbono;
+}
+let _texGlow = null;
+function texturaGlow() {
+  if (_texGlow || typeof document === 'undefined') return _texGlow;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.42)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  _texGlow = new THREE.CanvasTexture(cv);
+  _texGlow.colorSpace = THREE.SRGBColorSpace;
+  return _texGlow;
+}
+const MAT = {
+  vidro: new THREE.MeshPhysicalMaterial({ color: 0x080c16, metalness: 0.05, roughness: 0.04, transparent: true, opacity: 0.48, clearcoat: 1.0, clearcoatRoughness: 0.03, reflectivity: 1.0 }),
+  lenteFarol: new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, metalness: 0.05, roughness: 0.06, transmission: 0.65, transparent: true, opacity: 0.55, clearcoat: 1.0 }),
+  carbono: new THREE.MeshPhysicalMaterial({ color: 0x16181f, map: texturaCarbono(), metalness: 0.35, roughness: 0.35, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
+  escuro: new THREE.MeshStandardMaterial({ color: 0x0c0d12, metalness: 0.3, roughness: 0.78 }),
+  cromo: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 1.0, roughness: 0.12 }),
+  titanioQueimado: new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x1e3a8a, emissiveIntensity: 0.35, metalness: 0.95, roughness: 0.18 }),
+  pneu: new THREE.MeshStandardMaterial({ color: 0x111216, metalness: 0.08, roughness: 0.85 }),
+  discoFreio: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.92, roughness: 0.25 }),
+  farolBranco: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf8fafc, emissiveIntensity: 2.6 }),
+  farolAzul: new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 2.9 }),
+  lanterna: new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0xff1111, emissiveIntensity: 2.6 }),
+};
+const materialGlow = (cor) =>
+  cacheMat(`glow:${cor}`, () => new THREE.MeshBasicMaterial({
+    map: texturaGlow(), color: cor, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+class Coletor {
+  constructor() { this.partes = []; }
+  add(geometria, t = {}) {
+    const matriz = new THREE.Matrix4().compose(
+      new THREE.Vector3(t.x || 0, t.y || 0, t.z || 0),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(t.rx || 0, t.ry || 0, t.rz || 0)),
+      new THREE.Vector3(t.sx || 1, t.sy || 1, t.sz || 1)
+    );
+    this.partes.push({ geometria, matriz });
+    return this;
+  }
+  vazio() { return this.partes.length === 0; }
+  construir() {
+    let total = 0;
+    for (const p of this.partes) { const g = p.geometria; total += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+    const v = new THREE.Vector3(), n = new THREE.Vector3();
+    let o = 0;
+    for (const p of this.partes) {
+      const g = p.geometria, P = g.attributes.position, N = g.attributes.normal;
+      const matNormal = new THREE.Matrix3().getNormalMatrix(p.matriz);
+      const qtd = g.index ? g.index.count : P.count;
+      for (let i = 0; i < qtd; i++) {
+        const k = g.index ? g.index.getX(i) : i;
+        v.fromBufferAttribute(P, k).applyMatrix4(p.matriz);
+        n.fromBufferAttribute(N, k).applyMatrix3(matNormal).normalize();
+        pos[o * 3] = v.x; pos[o * 3 + 1] = v.y; pos[o * 3 + 2] = v.z;
+        nor[o * 3] = n.x; nor[o * 3 + 1] = n.y; nor[o * 3 + 2] = n.z;
+        o++;
+      }
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.computeBoundingSphere();
+    return out;
+  }
+}
+function malhaEstatica(coletor, material, nome, projetaSombra = false) {
+  if (coletor.vazio()) return null;
+  const m = new THREE.Mesh(coletor.construir(), material);
+  m.name = nome; m.castShadow = projetaSombra; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+  return m;
+}
+function bordaSuperior(tubo, u) {
+  let melhor = null;
+  for (let i = 0; i < tubo.length; i++) {
+    const [u0, y0] = tubo[i], [u1, y1] = tubo[(i + 1) % tubo.length];
+    if (u0 === u1 || u < Math.min(u0, u1) || u > Math.max(u0, u1)) continue;
+    const y = y0 + ((y1 - y0) * (u - u0)) / (u1 - u0);
+    if (!melhor || y > melhor.y) melhor = { y, dydu: (y1 - y0) / (u1 - u0) };
+  }
+  return melhor || { y: 0.8, dydu: 0 };
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+function planoNaAresta(coletor, p0, p1, t0, t1, largura, recuo, x = 0) {
+  let a = [lerp(p0[0], p1[0], t0), lerp(p0[1], p1[1], t0)];
+  let b = [lerp(p0[0], p1[0], t1), lerp(p0[1], p1[1], t1)];
+  if (b[0] < a[0]) [a, b] = [b, a];
+  const du = b[0] - a[0], dy = b[1] - a[1], comp = Math.hypot(du, dy);
+  const geo = cacheGeo(`plano:${largura.toFixed(3)}:${comp.toFixed(3)}`, () => new THREE.PlaneGeometry(largura, comp));
+  coletor.add(geo, { x, y: (a[1] + b[1]) / 2 + (du / comp) * recuo, z: -(a[0] + b[0]) / 2 + (dy / comp) * recuo, rx: Math.atan2(-du, dy) });
+}
+
+const TIPOS = {
+  JDM: {
+    tubo: [[-2.22, 0.24], [2.22, 0.24], [2.22, 0.48], [1.96, 0.63], [0.68, 0.84], [-1.52, 0.86], [-2.14, 0.82], [-2.22, 0.74]],
+    largTubo: 1.94, cabine: [[0.78, 0.78], [0.02, 1.17], [-0.88, 1.17], [-1.62, 0.79]], largCabine: 1.56,
+    idxCapo: [3, 4], idxPortaMala: [5, 6], espelho: [0.50, 0.93],
+    farol: { x: 0.64, u: 2.12, y: 0.56, l: 0.44, a: 0.09, p: 0.16, incl: -0.45 }, grade: { y: 0.37, l: 0.96, a: 0.12 },
+    lanterna: { x: 0, y: 0.65, l: 1.54, a: 0.09 }, escape: { x: 0.56, y: 0.30, quadruplo: false }, asaZ: 1.96, scoopU: 1.28, pincaCor: 0xef4444,
+  },
+  MUSCLE: {
+    tubo: [[-2.22, 0.25], [2.22, 0.25], [2.22, 0.70], [1.98, 0.80], [0.62, 0.92], [-1.68, 0.94], [-2.20, 0.96]],
+    largTubo: 1.98, cabine: [[0.72, 0.86], [0.10, 1.19], [-0.94, 1.19], [-1.56, 0.87]], largCabine: 1.62,
+    idxCapo: [3, 4], idxPortaMala: [5, 6], espelho: [0.48, 0.99],
+    farol: { x: 0.70, u: 2.16, y: 0.62, l: 0.38, a: 0.16, p: 0.14, incl: 0 }, grade: { y: 0.50, l: 1.06, a: 0.24 },
+    lanterna: { x: 0.66, y: 0.72, l: 0.54, a: 0.16 }, escape: { x: 0.62, y: 0.32, quadruplo: true }, asaZ: 1.92, scoopU: 1.22, pincaCor: 0xfacc15,
+  },
+  SUPER: {
+    tubo: [[-2.24, 0.21], [2.24, 0.21], [2.24, 0.38], [1.90, 0.51], [0.72, 0.71], [-0.62, 0.78], [-1.52, 0.84], [-2.22, 0.74]],
+    largTubo: 2.02, cabine: [[0.84, 0.65], [0.06, 1.03], [-0.56, 1.04], [-1.34, 0.77]], largCabine: 1.48,
+    idxCapo: [3, 4], idxPortaMala: [6, 7], espelho: [0.36, 0.83],
+    farol: { x: 0.64, u: 2.02, y: 0.48, l: 0.46, a: 0.07, p: 0.18, incl: -0.36 }, grade: { y: 0.29, l: 0.88, a: 0.10 },
+    lanterna: { x: 0.65, y: 0.64, l: 0.64, a: 0.08 }, escape: { x: 0.26, y: 0.36, quadruplo: true }, asaZ: 1.96, scoopU: null,
+    entradasLaterais: true, ventilacaoMotor: true, pincaCor: 0xff5a00,
+  },
+  TURBO: {
+    tubo: [[-2.22, 0.25], [2.22, 0.25], [2.22, 0.55], [1.98, 0.69], [0.80, 0.84], [-1.68, 0.86], [-2.20, 0.81]],
+    largTubo: 1.96, cabine: [[0.90, 0.78], [0.16, 1.20], [-1.04, 1.20], [-1.74, 0.79]],
+    cabineHatch: [[0.90, 0.78], [0.16, 1.20], [-0.98, 1.20], [-1.94, 0.79]], largCabine: 1.62,
+    idxCapo: [3, 4], idxPortaMala: [5, 6], espelho: [0.58, 0.95],
+    farol: { x: 0.65, u: 2.11, y: 0.62, l: 0.44, a: 0.11, p: 0.15, incl: -0.52 }, grade: { y: 0.41, l: 0.94, a: 0.14 },
+    lanterna: { x: 0.68, y: 0.64, l: 0.48, a: 0.13 }, escape: { x: 0.60, y: 0.33, quadruplo: true }, asaZ: 1.95, asaZHatch: 2.02, scoopU: 1.32, pincaCor: 0x00e5ff,
+  },
+};
+export const LISTA_CARROS = [
+  { nome: 'BMW M3 GTR (Most Wanted)', tipo: 'TURBO', velMax: 385, acel: 88, blindagem: 85, nitroPot: 92, especial: 'Tração Integral Pro', cor: 0xdbeafe, faixa: 'dupla', corFaixa: 0x1d4ed8, asa: 'alta', scoop: true, difusor: true, neon: 0x00e5ff, farol: 'azul', aro: 0xe2e8f0, jogador: true },
+  { nome: 'Nissan Skyline GT-R R34', tipo: 'TURBO', velMax: 380, acel: 92, blindagem: 82, nitroPot: 95, especial: 'Twin-Turbo RB26', cor: 0x0b3dff, faixa: 'dupla', corFaixa: 0xe2e8f0, asa: 'alta', scoop: false, difusor: true, neon: 0x38bdf8, farol: 'azul', aro: 0xffd700 },
+  { nome: 'Toyota Supra MK4 (Brian)', tipo: 'JDM', velMax: 390, acel: 90, blindagem: 80, nitroPot: 98, especial: '2JZ-GTE Overboost', cor: 0xff5a00, faixa: 'simples', corFaixa: 0x39ff14, asa: 'alta', scoop: true, difusor: true, neon: 0xff6d00, farol: 'azul', aro: 0xf8fafc },
+  { nome: 'Mazda RX-7 VeilSide', tipo: 'JDM', velMax: 375, acel: 95, blindagem: 72, nitroPot: 94, especial: 'Motor Rotativo Leve', cor: 0xe11d48, faixa: 'dupla', corFaixa: 0x090d16, asa: 'alta', scoop: false, difusor: true, neon: 0xff2e93, farol: 'azul', aro: 0xffc933 },
+  { nome: 'Dodge Charger R/T (Dom)', tipo: 'MUSCLE', velMax: 370, acel: 96, blindagem: 100, nitroPot: 90, especial: 'Chassi Tanque V8', cor: 0x111115, fosco: true, faixa: 'simples', corFaixa: 0xdc2626, asa: 'baixa', scoop: true, difusor: false, neon: 0xff1a1a, farol: 'branco', aro: 0x94a3b8 },
+  { nome: 'Lamborghini Aventador SVJ', tipo: 'SUPER', velMax: 410, acel: 94, blindagem: 78, nitroPot: 92, especial: 'Aerodinâmica ALA V12', cor: 0x9dff00, faixa: null, asa: 'alta', scoop: false, difusor: true, neon: 0x9dff00, farol: 'azul', aro: 0x15151a },
+  { nome: 'Porsche 911 GT3 RS (Vice)', tipo: 'SUPER', velMax: 382, acel: 93, blindagem: 84, nitroPot: 88, especial: 'Estabilidade Cirúrgica', cor: 0xf97316, faixa: 'simples', corFaixa: 0x0a0a0a, asa: 'alta', scoop: false, difusor: true, neon: 0xff7a00, farol: 'azul', aro: 0x1e293b },
+  { nome: 'Nissan 350Z (Underground)', tipo: 'JDM', velMax: 368, acel: 87, blindagem: 84, nitroPot: 90, especial: 'Drift Controlado', cor: 0x15803d, faixa: 'dupla', corFaixa: 0xfacc15, asa: 'alta', scoop: true, difusor: true, neon: 0x39ff14, farol: 'azul', aro: 0xffc933 },
+  { nome: 'Ford Mustang Shelby GT500', tipo: 'MUSCLE', velMax: 376, acel: 91, blindagem: 96, nitroPot: 89, especial: 'Torque Brutal V8', cor: 0xffd200, faixa: 'dupla', corFaixa: 0x0f172a, asa: 'baixa', scoop: true, difusor: true, neon: null, farol: 'branco', aro: 0x1e293b },
+  { nome: 'Mitsubishi Lancer Evo IX', tipo: 'TURBO', velMax: 365, acel: 94, blindagem: 88, nitroPot: 87, especial: 'Arrancada Rally', cor: 0xdc2626, faixa: 'simples', corFaixa: 0xffffff, asa: 'alta', scoop: true, difusor: true, neon: 0xff3b1f, farol: 'branco', aro: 0xf8fafc },
+  { nome: 'Subaru Impreza WRX STI', tipo: 'TURBO', velMax: 362, acel: 92, blindagem: 90, nitroPot: 86, especial: 'Tração AWD Reforçada', cor: 0x1e40af, faixa: null, asa: 'alta', scoop: true, difusor: true, neon: 0x00d8ff, farol: 'azul', aro: 0xfacc15 },
+  { nome: 'Ferrari F40 Competizione', tipo: 'SUPER', velMax: 402, acel: 91, blindagem: 74, nitroPot: 93, especial: 'Bi-Turbo Clássico', cor: 0xe10600, faixa: null, asa: 'alta', scoop: false, difusor: true, neon: null, farol: 'branco', aro: 0xdfe3ea },
+  { nome: 'McLaren P1 GTR (GTA 6)', tipo: 'SUPER', velMax: 408, acel: 96, blindagem: 76, nitroPot: 96, especial: 'KERS Híbrido Instantâneo', cor: 0x00c9a7, faixa: 'simples', corFaixa: 0xff5a00, asa: 'alta', scoop: false, difusor: true, neon: 0x00ffd5, farol: 'azul', aro: 0x15151a },
+  { nome: 'Chevrolet Camaro ZL1 1LE', tipo: 'MUSCLE', velMax: 374, acel: 89, blindagem: 95, nitroPot: 88, especial: 'Para-choque Reforçado', cor: 0x3a3d45, faixa: 'simples', corFaixa: 0xff6a00, asa: 'alta', scoop: true, difusor: true, neon: null, farol: 'branco', aro: 0xff6a00 },
+  { nome: 'Honda NSX-R Type-R', tipo: 'SUPER', velMax: 378, acel: 90, blindagem: 82, nitroPot: 89, especial: 'Equilíbrio Perfeito', cor: 0xf8fafc, faixa: null, asa: 'baixa', scoop: false, difusor: true, neon: 0xff1744, farol: 'branco', aro: 0xdc2626 },
+  { nome: 'Volkswagen Golf R (Vice)', tipo: 'TURBO', hatch: true, velMax: 355, acel: 89, blindagem: 88, nitroPot: 85, especial: 'Ágil no Trânsito', cor: 0x5a12c8, faixa: null, asa: 'alta', scoop: false, difusor: true, neon: 0xb04bff, farol: 'azul', aro: 0xdfe3ea },
+  { nome: 'Ford GT40 Gulf Edition', tipo: 'SUPER', velMax: 396, acel: 90, blindagem: 80, nitroPot: 91, especial: 'Lenda de Le Mans', cor: 0x66c3ff, faixa: 'dupla', corFaixa: 0xff7a00, asa: null, scoop: false, difusor: true, neon: 0xff7a00, farol: 'branco', aro: 0xff7a00 },
+  { nome: 'Honda Civic Type-R EK9', tipo: 'TURBO', hatch: true, velMax: 350, acel: 88, blindagem: 85, nitroPot: 92, especial: 'VTEC Turbo 9000 RPM', cor: 0xfacc15, faixa: 'simples', corFaixa: 0x0a0a0a, asa: 'alta', scoop: true, difusor: false, neon: 0xfacc15, farol: 'branco', aro: 0x111111 },
+  { nome: 'Koenigsegg Jesko Attack', tipo: 'SUPER', velMax: 420, acel: 95, blindagem: 75, nitroPot: 97, especial: 'Câmbio 9 Marchas LST', cor: 0xd9a520, faixa: 'dupla', corFaixa: 0x0a0a0a, asa: 'alta', scoop: false, difusor: true, neon: 0xffc933, farol: 'azul', aro: 0x15151a },
+  { nome: 'Nissan Silvia S15 Spec-R', tipo: 'JDM', velMax: 368, acel: 91, blindagem: 79, nitroPot: 91, especial: 'SR20DET Tunado', cor: 0x00d8ff, faixa: 'dupla', corFaixa: 0xffffff, asa: 'alta', scoop: false, difusor: true, neon: 0x00e5ff, farol: 'azul', aro: 0xffffff },
+  { nome: 'Dodge Challenger SRT Demon', tipo: 'MUSCLE', velMax: 378, acel: 98, blindagem: 98, nitroPot: 90, especial: 'Supercharger Demônio', cor: 0x9c0b25, faixa: 'simples', corFaixa: 0x0a0a0a, asa: 'baixa', scoop: true, difusor: true, neon: 0xff1744, farol: 'branco', aro: 0x1e293b },
+  { nome: 'Bugatti Chiron Super Sport', tipo: 'SUPER', velMax: 420, acel: 93, blindagem: 86, nitroPot: 94, especial: 'W16 Quad-Turbo', cor: 0x060608, faixa: 'simples', corFaixa: 0x00e5ff, asa: 'baixa', scoop: false, difusor: true, neon: 0x00e5ff, farol: 'azul', aro: 0x00e5ff },
+];
+function geometriaPneuLathe() {
+  return cacheGeo('pneuLathe', () => {
+    const hw = LARGURA_RODA * 0.5, rInt = 0.23, rExt = RAIO_RODA;
+    const pts = [
+      new THREE.Vector2(rInt, -hw * 0.85), new THREE.Vector2(rExt * 0.94, -hw),
+      new THREE.Vector2(rExt, -hw * 0.65), new THREE.Vector2(rExt, hw * 0.65),
+      new THREE.Vector2(rExt * 0.94, hw), new THREE.Vector2(rInt, hw * 0.85),
+    ];
+    const g = new THREE.LatheGeometry(pts, 24);
+    g.rotateZ(Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  });
+}
+function geometriaAro5RaiosDuplos() {
+  return cacheGeo('aro5RaiosDuplos', () => {
+    const c = new Coletor();
+    const borda = cacheGeo('aroLip', () => { const g = new THREE.TorusGeometry(0.228, 0.018, 8, 24); g.rotateY(Math.PI / 2); return g; });
+    const cubo = cacheGeo('aroCubo', () => { const g = new THREE.CylinderGeometry(0.068, 0.068, 0.06, 16); g.rotateZ(Math.PI / 2); return g; });
+    const raio = caixaChanfrada(0.028, 0.165, 0.018, 0.004);
+    c.add(borda, { x: LARGURA_RODA * 0.42 });
+    c.add(cubo, { x: LARGURA_RODA * 0.40 });
+    for (let i = 0; i < 5; i++) {
+      const angBase = (i * Math.PI * 2) / 5;
+      for (const offset of [-0.14, 0.14]) {
+        const ang = angBase + offset;
+        c.add(raio, { x: LARGURA_RODA * 0.42, y: Math.cos(ang) * 0.142, z: Math.sin(ang) * 0.142, rx: -ang });
+      }
+    }
+    return c.construir();
+  });
+}
+function geometriaDiscoFreio() {
+  return cacheGeo('discoFreio', () => {
+    const g = new THREE.CylinderGeometry(0.185, 0.185, 0.022, 20);
+    g.rotateZ(Math.PI / 2);
+    return g;
+  });
+}
+function geometriaPincaFreio() {
+  return cacheGeo('pincaFreio', () => caixaChanfrada(0.048, 0.11, 0.075, 0.008));
+}
+function adicionarAsa(pintura, carbono, lanternas, tipoAsa, yBase, z) {
+  if (tipoAsa === 'alta') {
+    const yAsa = yBase + 0.27;
+    for (const lado of [-1, 1]) {
+      carbono.add(caixaChanfrada(0.035, 0.29, 0.16, 0.006), { x: lado * 0.54, y: yBase + 0.13, z, rx: 0.12 });
+      carbono.add(caixaChanfrada(0.032, 0.21, 0.50, 0.006), { x: lado * 0.94, y: yAsa + 0.03, z });
+    }
+    carbono.add(caixaChanfrada(1.90, 0.045, 0.44, 0.01), { y: yAsa, z, rx: -0.08 });
+    lanternas.add(caixa(0.55, 0.022, 0.03), { y: yAsa - 0.01, z: z + 0.22 });
+  } else if (tipoAsa === 'baixa') {
+    pintura.add(caixaChanfrada(1.76, 0.07, 0.34, 0.015), { y: yBase + 0.08, z: z - 0.02, rx: -0.18 });
+    carbono.add(caixa(1.72, 0.025, 0.08), { y: yBase + 0.13, z: z + 0.12, rx: -0.25 });
+  }
+}
+function adicionarScoop(pintura, carbono, tubo, uCentro) {
+  const { y, dydu } = bordaSuperior(tubo, uCentro);
+  const rx = Math.atan(dydu);
+  pintura.add(perfilEsculpido([[0.42, -0.02], [-0.42, -0.02], [-0.42, 0.05], [0.42, 0.16]], 0.64, 0.03, 2, false), { y, z: -uCentro, rx });
+  const ly = 0.075, lz = -0.415;
+  carbono.add(caixa(0.48, 0.09, 0.04), { y: y + ly * Math.cos(rx) - lz * Math.sin(rx), z: -uCentro + ly * Math.sin(rx) + lz * Math.cos(rx), rx });
+}
+function adicionarDifusor(carbono) {
+  carbono.add(caixaChanfrada(1.58, 0.06, 0.42, 0.01), { y: 0.21, z: 2.08, rx: -0.22 });
+  for (const x of [-0.52, -0.18, 0.18, 0.52]) carbono.add(caixa(0.028, 0.15, 0.40), { x, y: 0.23, z: 2.08 });
+}
+function adicionarFaixas(faixas, T, cabine, def) {
+  const dupla = def.faixa === 'dupla', xs = dupla ? [-0.21, 0.21] : [0], largura = dupla ? 0.20 : 0.44;
+  const trechos = [[T.tubo[T.idxCapo[0]], T.tubo[T.idxCapo[1]], 0.08, 0.88], [cabine[1], cabine[2], 0.04, 0.96]];
+  if (!def.hatch) trechos.push([T.tubo[T.idxPortaMala[0]], T.tubo[T.idxPortaMala[1]], 0.12, 0.94]);
+  for (const [p0, p1, t0, t1] of trechos) for (const x of xs) planoNaAresta(faixas, p0, p1, t0, t1, largura, 0.015, x);
+}
+function adicionarVidros(vidro, cabine, largCabine) {
+  const cx = cabine.reduce((s, p) => s + p[0], 0) / cabine.length;
+  const cy = cabine.reduce((s, p) => s + p[1], 0) / cabine.length;
+  const poli = cabine.map(([u, y]) => [cx + (u - cx) * 0.86, cy + (y - cy) * 0.72]);
+  poli[0][1] = cabine[0][1] + 0.02; poli[3][1] = cabine[3][1] + 0.02;
+  for (const lado of [-1, 1]) vidro.add(janelaLateral(poli, lado), { x: lado * (largCabine / 2 + 0.012) });
+  planoNaAresta(vidro, cabine[0], cabine[1], 0.18, 0.92, largCabine - 0.18, 0.016);
+  planoNaAresta(vidro, cabine[2], cabine[3], 0.08, 0.82, largCabine - 0.18, 0.016);
+}
+function construirCarro(def, indice) {
+  const T = TIPOS[def.tipo], cabine = def.hatch ? T.cabineHatch : T.cabine;
+  const carro = new THREE.Group();
+  carro.name = `carro_${indice}_${def.nome}`;
+  const pintura = new Coletor(), vidro = new Coletor(), lentes = new Coletor(), carbono = new Coletor();
+  const escuro = new Coletor(), cromo = new Coletor(), titanio = new Coletor();
+  const farois = new Coletor(), lanternas = new Coletor(), faixas = new Coletor();
+  pintura.add(perfilEsculpido(T.tubo, T.largTubo, 0.15, 5, true, true));
+  pintura.add(perfilEsculpido(cabine, T.largCabine, 0.14, 5, true, false));
+  adicionarVidros(vidro, cabine, T.largCabine);
+  // Interior esportivo visivel pelos vidros (painel, volante, 2 bancos concha e roll cage)
+  escuro.add(caixaChanfrada(T.largCabine * 0.82, 0.18, 0.42, 0.03), { y: 0.76, z: -0.45 });
+  const aroVolante = cacheGeo('aroVolante', () => new THREE.TorusGeometry(0.14, 0.022, 8, 18));
+  escuro.add(aroVolante, { x: -0.34, y: 0.88, z: -0.24, rx: -0.35 });
+  for (const sx of [-0.34, 0.34]) {
+    escuro.add(caixaChanfrada(0.36, 0.10, 0.42, 0.02), { x: sx, y: 0.56, z: 0.08 });
+    escuro.add(caixaChanfrada(0.34, 0.46, 0.10, 0.02), { x: sx, y: 0.80, z: 0.28, rx: -0.18 });
+    // Macanetas cromadas nas portas
+    cromo.add(caixaChanfrada(0.04, 0.035, 0.16, 0.008), { x: Math.sign(sx) * (T.largTubo / 2 + 0.01), y: 0.72, z: 0.22 });
+  }
+  if (def.asa === 'alta') {
+    const barraRoll = cacheGeo('barraRoll', () => new THREE.CylinderGeometry(0.022, 0.022, 0.62, 8));
+    cromo.add(barraRoll, { x: -0.46, y: 0.90, z: 0.52, rx: 0.32 });
+    cromo.add(barraRoll, { x: 0.46, y: 0.90, z: 0.52, rx: 0.32 });
+  }
+  for (const u of [U_EIXO_DIANTEIRO, U_EIXO_TRASEIRO]) {
+    const yFlare = Math.max(0.65, bordaSuperior(T.tubo, u).y - 0.05);
+    for (const lado of [-1, 1]) {
+      pintura.add(caixaChanfrada(0.24, 0.16, 0.92, 0.04), { x: lado * (X_RODA + 0.05), y: yFlare, z: -u });
+      escuro.add(caixa(0.32, 0.42, 0.84), { x: lado * (X_RODA - 0.05), y: 0.42, z: -u });
+    }
+  }
+  escuro.add(caixa(1.62, 0.14, 4.05), { y: 0.16 });
+  carbono.add(caixaChanfrada(1.96, 0.045, 0.36, 0.01), { y: 0.20, z: -2.12 });
+  for (const lado of [-1, 1]) {
+    carbono.add(caixa(0.14, 0.03, 0.24), { x: lado * 0.96, y: 0.30, z: -2.02, rz: lado * -0.25 });
+    carbono.add(caixaChanfrada(0.16, 0.05, 2.25, 0.01), { x: lado * 0.96, y: 0.20, z: 0.02 });
+  }
+  escuro.add(caixaChanfrada(T.grade.l, T.grade.a, 0.10, 0.015), { y: T.grade.y, z: -2.21 });
+  for (const lado of [-1, 1]) {
+    escuro.add(caixaChanfrada(0.36, T.grade.a * 0.85, 0.08, 0.01), { x: lado * 0.68, y: T.grade.y, z: -2.18, ry: lado * -0.18 });
+  }
+  const F = T.farol;
+  for (const lado of [-1, 1]) {
+    escuro.add(caixa(F.l + 0.04, F.a + 0.03, F.p), { x: lado * F.x, y: F.y, z: -F.u, rx: F.incl });
+    cromo.add(caixa(F.l * 0.85, F.a * 0.55, 0.04), { x: lado * F.x, y: F.y, z: -F.u - 0.02, rx: F.incl });
+    farois.add(caixa(F.l, F.a * 0.45, 0.05), { x: lado * F.x, y: F.y - 0.01, z: -F.u - 0.04, rx: F.incl });
+    const olhoAnjo = cacheGeo('olhoAnjo', () => new THREE.TorusGeometry(0.042, 0.011, 8, 16));
+    farois.add(olhoAnjo, { x: lado * F.x - lado * 0.09, y: F.y + 0.005, z: -F.u - 0.045, rx: F.incl });
+    farois.add(olhoAnjo, { x: lado * F.x + lado * 0.09, y: F.y + 0.005, z: -F.u - 0.045, rx: F.incl });
+    lentes.add(caixaChanfrada(F.l + 0.04, F.a + 0.03, 0.06, 0.01), { x: lado * F.x, y: F.y, z: -F.u - 0.05, rx: F.incl });
+  }
+  const L = T.lanterna;
+  if (L.x === 0) {
+    escuro.add(caixa(L.l + 0.06, L.a + 0.04, 0.07), { y: L.y, z: 2.21 });
+    lanternas.add(caixa(L.l, L.a * 0.72, 0.05), { y: L.y, z: 2.23 });
+  } else {
+    for (const lado of [-1, 1]) {
+      escuro.add(caixa(L.l + 0.05, L.a + 0.04, 0.07), { x: lado * L.x, y: L.y, z: 2.21 });
+      lanternas.add(caixa(L.l, L.a * 0.75, 0.05), { x: lado * L.x, y: L.y, z: 2.23 });
+    }
+  }
+  const ponteira = cacheGeo('ponteiraEscape', () => { const g = new THREE.CylinderGeometry(0.058, 0.064, 0.24, 14); g.rotateX(Math.PI / 2); return g; });
+  for (const lado of [-1, 1]) {
+    carbono.add(caixa(0.11, 0.035, 0.06), { x: lado * (T.largCabine / 2 + 0.04), y: T.espelho[1] - 0.02, z: -T.espelho[0] });
+    pintura.add(caixaChanfrada(0.16, 0.085, 0.18, 0.02), { x: lado * (T.largCabine / 2 + 0.11), y: T.espelho[1] + 0.01, z: -T.espelho[0] });
+    const offsetsEscape = T.escape.quadruplo ? [-0.075, 0.075] : [0];
+    for (const off of offsetsEscape) {
+      (T.escape.quadruplo ? titanio : cromo).add(ponteira, { x: lado * T.escape.x + off, y: T.escape.y, z: 2.27 });
+    }
+  }
+  if (def.asa) {
+    const asaZ = def.hatch ? T.asaZHatch : T.asaZ;
+    adicionarAsa(pintura, carbono, lanternas, def.asa, bordaSuperior(T.tubo, -asaZ).y, asaZ);
+  }
+  if (def.scoop && T.scoopU) adicionarScoop(pintura, carbono, T.tubo, T.scoopU);
+  if (def.difusor) adicionarDifusor(carbono);
+  if (T.entradasLaterais) {
+    for (const lado of [-1, 1]) carbono.add(caixaChanfrada(0.12, 0.24, 0.68, 0.015), { x: lado * (T.largTubo / 2 - 0.01), y: 0.50, z: 0.44 });
+  }
+  if (T.ventilacaoMotor) planoNaAresta(carbono, T.tubo[6], T.tubo[7], 0.12, 0.78, 0.88, 0.016);
+  if (def.faixa) adicionarFaixas(faixas, T, cabine, def);
+  const tinta = cacheMat(`tintaFisica:${def.cor}:${!!def.fosco}`, () =>
+    new THREE.MeshPhysicalMaterial({
+      color: def.cor, metalness: def.fosco ? 0.22 : 0.68, roughness: def.fosco ? 0.68 : 0.20,
+      clearcoat: def.fosco ? 0.18 : 1.0, clearcoatRoughness: def.fosco ? 0.45 : 0.05, envMapIntensity: def.fosco ? 0.7 : 1.65, reflectivity: 1.0,
+    })
+  );
+  const matFaixa = def.faixa
+    ? cacheMat(`faixaFisica:${def.corFaixa}`, () => new THREE.MeshPhysicalMaterial({
+        color: def.corFaixa, metalness: 0.35, roughness: 0.28, clearcoat: 0.9,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }))
+    : null;
+  [
+    malhaEstatica(pintura, tinta, 'pintura', true),
+    malhaEstatica(vidro, MAT.vidro, 'vidros'),
+    malhaEstatica(lentes, MAT.lenteFarol, 'lentes_farois'),
+    malhaEstatica(carbono, MAT.carbono, 'fibra_carbono'),
+    malhaEstatica(escuro, MAT.escuro, 'pecas_escuras'),
+    malhaEstatica(cromo, MAT.cromo, 'cromados'),
+    malhaEstatica(titanio, MAT.titanioQueimado, 'escapamento_titanio'),
+    malhaEstatica(farois, def.farol === 'azul' ? MAT.farolAzul : MAT.farolBranco, 'farois'),
+    malhaEstatica(lanternas, MAT.lanterna, 'lanternas'),
+    matFaixa ? malhaEstatica(faixas, matFaixa, 'faixas') : null,
+  ].forEach((m) => { if (m) carro.add(m); });
+  const rodas = [];
+  const geoPneu = geometriaPneuLathe(), geoAro = geometriaAro5RaiosDuplos(), geoDisco = geometriaDiscoFreio(), geoPinca = geometriaPincaFreio();
+  const matAro = cacheMat(`aroFisico:${def.aro}`, () => new THREE.MeshStandardMaterial({ color: def.aro, metalness: 0.92, roughness: 0.18 }));
+  const matPinca = cacheMat(`pinca:${T.pincaCor}`, () => new THREE.MeshStandardMaterial({ color: T.pincaCor, metalness: 0.65, roughness: 0.28 }));
+  for (const u of [U_EIXO_DIANTEIRO, U_EIXO_TRASEIRO]) {
+    for (const lado of [-1, 1]) {
+      const conjuntoRoda = new THREE.Group();
+      conjuntoRoda.position.set(lado * X_RODA, RAIO_RODA, -u);
+      const pinca = new THREE.Mesh(geoPinca, matPinca);
+      pinca.position.set(lado * 0.06, 0.08, u > 0 ? 0.11 : -0.11);
+      conjuntoRoda.add(pinca);
+      const pivo = new THREE.Group();
+      pivo.name = 'roda';
+      const malhaPneu = new THREE.Mesh(geoPneu, MAT.pneu);
+      const malhaDisco = new THREE.Mesh(geoDisco, MAT.discoFreio);
+      const malhaAro = new THREE.Mesh(geoAro, matAro);
+      if (lado < 0) malhaAro.rotation.y = Math.PI;
+      pivo.add(malhaPneu, malhaDisco, malhaAro);
+      conjuntoRoda.add(pivo);
+      carro.add(conjuntoRoda);
+      rodas.push(pivo);
+    }
+  }
+  const chamasExt = new Coletor(), chamasInt = new Coletor();
+  for (const lado of [-1, 1]) {
+    const offsetsEscape = T.escape.quadruplo ? [-0.075, 0.075] : [0];
+    for (const off of offsetsEscape) {
+      chamasExt.add(coneChama(0.068), { x: lado * T.escape.x + off });
+      chamasInt.add(coneChama(0.038), { x: lado * T.escape.x + off });
+    }
+  }
+  const criarChama = (coletor, cor, ordem) => {
+    const mat = new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(coletor.construir(), mat);
+    m.position.set(0, T.escape.y, Z_PONTA_ESCAPE);
+    m.scale.set(1, 1, 0.01); m.visible = false; m.renderOrder = ordem;
+    return m;
+  };
+  const chamaExterna = criarChama(chamasExt, 0xff6d00, 3);
+  const chamaInterna = criarChama(chamasInt, 0x00e5ff, 4);
+  carro.add(chamaExterna, chamaInterna);
+  if (def.neon !== null) {
+    const geoGlow = cacheGeo('glowRealista', () => { const g = new THREE.PlaneGeometry(2.85, 5.4); g.rotateX(-Math.PI / 2); return g; });
+    const glow = new THREE.Mesh(geoGlow, materialGlow(def.neon));
+    glow.position.y = 0.025; glow.renderOrder = 1; glow.matrixAutoUpdate = false; glow.updateMatrix();
+    carro.add(glow);
+  }
+  let marcador = null;
+  if (def.jogador) {
+    const destaque = new THREE.Group();
+    const anel = new THREE.Mesh(
+      cacheGeo('anelJogador', () => new THREE.RingGeometry(2.05, 2.22, 32, 1)),
+      cacheMat('anelJogador', () => new THREE.MeshBasicMaterial({ color: 0xffc933, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+    );
+    anel.rotation.x = -Math.PI / 2; anel.scale.set(0.68, 1.22, 1); anel.position.y = 0.035; anel.renderOrder = 1;
+    destaque.add(anel);
+    if (CONFIG.marcadorJogador) {
+      marcador = new THREE.Mesh(
+        cacheGeo('marcadorJogador', () => { const g = new THREE.ConeGeometry(0.20, 0.42, 4); g.rotateX(Math.PI); return g; }),
+        cacheMat('marcadorJogador', () => new THREE.MeshBasicMaterial({ color: 0xffc933 }))
+      );
+      marcador.position.y = 2.05;
+      destaque.add(marcador);
+    }
+    if (CONFIG.pointLightJogador && def.neon !== null) {
+      const luz = new THREE.PointLight(def.neon, CONFIG.intensidadePointLight, 9, 2);
+      luz.position.set(0, 0.3, 0);
+      destaque.add(luz);
+    }
+    carro.add(destaque);
+  }
+  carro.userData = { indice, nome: def.nome, tipo: def.tipo, ehJogador: !!def.jogador, rodas, chamas: { externa: chamaExterna, interna: chamaInterna }, marcador, nitroNivel: 0, tempo: 0 };
+  return carro;
+}
+export function criarFrota22Carros() {
+  return LISTA_CARROS.map((def, i) => construirCarro(def, i));
+}
+export function criarPreviewCarro(indice) {
+  const idx = Math.max(0, Math.min(LISTA_CARROS.length - 1, indice || 0));
+  return construirCarro({ ...LISTA_CARROS[idx], jogador: false }, idx);
+}
+export function animarRodasENitro(carroGroup, velocidadeKmh, nitroAtivo, delta) {
+  const u = carroGroup && carroGroup.userData;
+  if (!u || !u.rodas) return;
+  const dt = Number.isFinite(delta) && delta > 0 ? delta : 0;
+  const passo = (velocidadeKmh / 3.6 / RAIO_RODA) * dt;
+  for (const roda of u.rodas) roda.rotation.x = (roda.rotation.x - passo) % (Math.PI * 2);
+  const alvo = nitroAtivo ? 1 : 0;
+  u.nitroNivel += (alvo - u.nitroNivel) * Math.min(1, dt * 14);
+  const n = u.nitroNivel, { externa, interna } = u.chamas, aceso = n > 0.02;
+  externa.visible = aceso; interna.visible = aceso;
+  if (aceso) {
+    const tremor = 0.85 + Math.random() * 0.3, espessura = 0.65 + 0.6 * n;
+    externa.scale.set(espessura, espessura, 1.05 * n * tremor);
+    interna.scale.set(espessura, espessura, 0.68 * n * (0.9 + Math.random() * 0.2));
+    externa.material.opacity = 0.38 + 0.62 * n;
+    interna.material.opacity = 0.55 + 0.45 * n;
+  }
+  if (u.marcador) {
+    u.tempo += dt;
+    u.marcador.position.y = 2.05 + Math.sin(u.tempo * 3) * 0.08;
+    u.marcador.rotation.y += dt * 1.5;
+  }
+}
+export function contarTriangulosFrota(frota) {
+  let total = 0;
+  for (const carro of frota) {
+    carro.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry;
+      total += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    });
+  }
+  return total;
+}
+=== MOTOR3D.JS ===
+import * as THREE from "three";
+import { criarFrota22Carros, animarRodasENitro, criarPreviewCarro } from "../game/carros3D.js";
+function aplicarAmbientePBR(renderer, scene) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x1b2436);
+  const domoCeu = new THREE.Mesh(
+    new THREE.SphereGeometry(40, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x3b4d6b, side: THREE.BackSide })
+  );
+  const sol = new THREE.Mesh(new THREE.CircleGeometry(7, 24), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
+  sol.position.set(-14, 16, -24);
+  sol.lookAt(0, 0, 0);
+  const softbox1 = new THREE.Mesh(new THREE.BoxGeometry(36, 1.2, 2), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+  softbox1.position.set(0, 12, -10);
+  const softbox2 = new THREE.Mesh(new THREE.BoxGeometry(36, 1.0, 2), new THREE.MeshBasicMaterial({ color: 0x93c5fd }));
+  softbox2.position.set(0, 10, 14);
+  const chaoEnv = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial({ color: 0x0f131a }));
+  chaoEnv.rotation.x = -Math.PI / 2;
+  chaoEnv.position.y = -2;
+  envScene.add(domoCeu, sol, softbox1, softbox2, chaoEnv);
+  scene.environment = pmrem.fromScene(envScene, 0.035).texture;
+  pmrem.dispose();
+}
+
+const POSICAO_X_FAIXAS = [-3.2, 0, 3.2];
+export class PreviewGaragem3D {
+  constructor(containerId) {
+    this.container = document.getElementById(containerId);
+    if (!this.container) return;
+    const w = this.container.clientWidth || 320;
+    const h = this.container.clientHeight || 200;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x090518);
+    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.2, 40);
+    this.camera.position.set(3.4, 1.75, 4.1);
+    this.camera.lookAt(0, 0.55, 0);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setSize(w, h);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.container.innerHTML = "";
+    this.container.appendChild(this.renderer.domElement);
+    aplicarAmbientePBR(this.renderer, this.scene);
+    this.scene.add(new THREE.HemisphereLight(0xff7eb3, 0x1e1b4b, 2.2));
+    const luz1 = new THREE.DirectionalLight(0xffbe0b, 2.4);
+    luz1.position.set(4, 6, 4);
+    const luz2 = new THREE.DirectionalLight(0x00e5ff, 1.8);
+    luz2.position.set(-4, 4, -4);
+    this.scene.add(luz1, luz2);
+    // Plataforma giratória estilo showroom GTA 6 / Vice City
+    const disco = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.5, 2.6, 0.12, 32),
+      new THREE.MeshStandardMaterial({ color: 0x131726, metalness: 0.7, roughness: 0.25 })
+    );
+    disco.position.y = -0.06;
+    const aroNeon = new THREE.Mesh(
+      new THREE.RingGeometry(2.45, 2.58, 32),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, side: THREE.DoubleSide })
+    );
+    aroNeon.rotation.x = -Math.PI / 2;
+    aroNeon.position.y = 0.01;
+    this.scene.add(disco, aroNeon);
+    this.modeloAtual = null;
+    this.ativo = true;
+    this.definirCarro(0);
+    this.animar();
+  }
+  definirCarro(indice) {
+    if (!this.scene) return;
+    if (this.modeloAtual) this.scene.remove(this.modeloAtual);
+    this.modeloAtual = criarPreviewCarro(indice);
+    this.scene.add(this.modeloAtual);
+  }
+  animar() {
+    if (!this.ativo) return;
+    if (this.modeloAtual) this.modeloAtual.rotation.y += 0.015;
+    if (this.renderer && this.scene && this.camera) {
+      this.renderer.render(this.scene, this.camera);
+    }
+    this.raf = requestAnimationFrame(() => this.animar());
+  }
+  destruir() {
+    this.ativo = false;
+    cancelAnimationFrame(this.raf);
+    if (this.renderer) this.renderer.dispose();
+  }
+}
+export class MotorPista3D {
+  constructor(containerId, indiceCarroEscolhido = 0) {
+    this.container = document.getElementById(containerId);
+    const w = this.container.clientWidth || 1100;
+    const h = this.container.clientHeight || 540;
+    this.scene = new THREE.Scene();
+    // Atmosfera GTA 6 Vice City Sunset + NFS Underground
+    this.scene.background = new THREE.Color(0x0c061d);
+    this.scene.fog = new THREE.FogExp2(0x180a33, 0.008);
+    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.5, 195);
+    this.camera.position.set(0, 2.85, 6.4);
+    this.camera.lookAt(0, 0.9, -15);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer.setSize(w, h);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.28;
+    this.container.innerHTML = "";
+    this.container.appendChild(this.renderer.domElement);
+    aplicarAmbientePBR(this.renderer, this.scene);
+    this.scene.add(new THREE.HemisphereLight(0xff8fa3, 0x1e1b4b, 2.1));
+    const solVice = new THREE.DirectionalLight(0xffb703, 2.6);
+    solVice.position.set(-14, 18, -35);
+    const luzNeon = new THREE.DirectionalLight(0x00e5ff, 1.5);
+    luzNeon.position.set(12, 12, 14);
+    this.scene.add(solVice, luzNeon);
+    this.faixasPista = [];
+    this.zebras = [];
+    this.predios = [];
+    this.postes = [];
+    this.poolCaixas = [];
+    this.poolArmadilhas = [];
+    this.faiscas = [];
+    this.tempo = 0;
+    this.ultimoTempo = performance.now();
+    this.shake = 0;
+    this.ultimoEventoId = 0;
+    this.construirPistaViceCity();
+    const frota = criarFrota22Carros();
+    const idx = Math.max(0, Math.min(frota.length - 1, indiceCarroEscolhido));
+    this.carroGroup = frota[idx];
+    this.carroGroup.position.set(0, 0, 1.5);
+    this.scene.add(this.carroGroup);
+    this.poolBots = frota.filter((_, i) => i !== idx);
+    this.poolBots.forEach((bot) => {
+      bot.visible = false;
+      this.scene.add(bot);
+    });
+    this.escudoMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(2.35, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, wireframe: true })
+    );
+    this.escudoMesh.position.y = 0.8;
+    this.escudoMesh.visible = false;
+    this.carroGroup.add(this.escudoMesh);
+    this.criarPoolsObjetos();
+    window.addEventListener("resize", () => this.redimensionar());
+  }
+  construirPistaViceCity() {
+    const solMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(26, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff4d6d, fog: false })
+    );
+    solMesh.position.set(0, 15, -160);
+    this.scene.add(solMesh);
+    const chao = new THREE.Mesh(
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshStandardMaterial({ color: 0x090514, roughness: 0.9 })
+    );
+    chao.rotation.x = -Math.PI / 2;
+    chao.position.y = -0.02;
+    this.scene.add(chao);
+    const pista = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.6, 230),
+      new THREE.MeshStandardMaterial({ color: 0x131724, metalness: 0.38, roughness: 0.25 })
+    );
+    pista.rotation.x = -Math.PI / 2;
+    pista.position.z = -90;
+    this.scene.add(pista);
+    const faixaGeo = new THREE.PlaneGeometry(0.22, 3.2);
+    const faixaMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const zebraGeo = new THREE.BoxGeometry(0.55, 0.08, 4);
+    const posteGeo = new THREE.BoxGeometry(0.16, 5.2, 0.16);
+    const bracoGeo = new THREE.BoxGeometry(1.5, 0.12, 0.14);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+    for (let i = 0; i < 24; i++) {
+      const z = 12 - i * 8;
+      const f1 = new THREE.Mesh(faixaGeo, faixaMat);
+      f1.rotation.x = -Math.PI / 2;
+      f1.position.set(-1.6, 0.01, z);
+      const f2 = new THREE.Mesh(faixaGeo, faixaMat);
+      f2.rotation.x = -Math.PI / 2;
+      f2.position.set(1.6, 0.01, z);
+      this.scene.add(f1, f2);
+      this.faixasPista.push(f1, f2);
+      const guiaMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x00e5ff : 0xff007f });
+      const zE = new THREE.Mesh(zebraGeo, guiaMat);
+      zE.position.set(-5.7, 0.03, z);
+      const zD = new THREE.Mesh(zebraGeo, guiaMat);
+      zD.position.set(5.7, 0.03, z);
+      this.scene.add(zE, zD);
+      this.zebras.push(zE, zD);
+      if (i % 4 === 0) {
+        const gPoste = new THREE.Group();
+        [-6.2, 6.2].forEach((px) => {
+          const haste = new THREE.Mesh(posteGeo, new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+          haste.position.set(px, 2.6, 0);
+          const braco = new THREE.Mesh(bracoGeo, lampMat);
+          braco.position.set(px > 0 ? px - 0.7 : px + 0.7, 5.15, 0);
+          gPoste.add(haste, braco);
+        });
+        gPoste.position.z = z;
+        this.scene.add(gPoste);
+        this.postes.push(gPoste);
+      }
+      if (i % 3 === 0) {
+        const bloco = this.criarBlocoCidade(z, i);
+        this.scene.add(bloco);
+        this.predios.push(bloco);
+      }
+    }
+  }
+  criarBlocoCidade(z, indice) {
+    const grupo = new THREE.Group();
+    const alt = 14 + (indice % 4) * 6;
+    const pMat = new THREE.MeshLambertMaterial({ color: 0x0d091f });
+    const jMat = new THREE.MeshBasicMaterial({ color: indice % 2 === 0 ? 0xff4d6d : 0x00e5ff });
+    [-12.2, 12.2].forEach((x) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(6, alt, 6), pMat);
+      p.position.set(x, alt / 2, 0);
+      const j = new THREE.Mesh(new THREE.BoxGeometry(0.18, alt * 0.78, 0.45), jMat);
+      j.position.set(x > 0 ? x - 3.05 : x + 3.05, alt / 2, 0);
+      grupo.add(p, j);
+    });
+    grupo.position.z = z;
+    return grupo;
+  }
+  criarPoolsObjetos() {
+    for (let i = 0; i < 15; i++) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+      c.visible = false;
+      this.scene.add(c);
+      this.poolCaixas.push(c);
+      const b = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.7, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      b.visible = false;
+      this.scene.add(b);
+      this.poolArmadilhas.push(b);
+    }
+    const fGeo = new THREE.BoxGeometry(0.14, 0.14, 0.45);
+    const fMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+    for (let i = 0; i < 24; i++) {
+      const f = new THREE.Mesh(fGeo, fMat);
+      f.visible = false;
+      this.scene.add(f);
+      this.faiscas.push({ mesh: f, vx: 0, vy: 0, vz: 0, vida: 0 });
+    }
+  }
+  dispararFaiscas(x, z, intensidade = 1) {
+    this.shake = Math.max(this.shake, 0.5 * intensidade);
+    this.faiscas.forEach((f, idx) => {
+      f.vida = 0.35 + (idx % 5) * 0.05;
+      f.mesh.visible = true;
+      f.mesh.position.set(x + (Math.random() - 0.5) * 1.4, 0.55, z - 1.2);
+      f.vx = (Math.random() - 0.5) * 14;
+      f.vy = 3 + Math.random() * 6;
+      f.vz = (Math.random() - 0.3) * 12;
+    });
+  }
+  renderizar(estado) {
+    const agora = performance.now();
+    const delta = Math.min(0.05, (agora - this.ultimoTempo) / 1000);
+    this.ultimoTempo = agora;
+    this.tempo += 0.04;
+    if (estado.eventoColisao && estado.eventoColisao.tempo !== this.ultimoEventoId) {
+      this.ultimoEventoId = estado.eventoColisao.tempo;
+      this.dispararFaiscas(
+        POSICAO_X_FAIXAS[estado.eventoColisao.faixa] ?? this.carroGroup.position.x,
+        this.carroGroup.position.z,
+        estado.eventoColisao.intensidade
+      );
+    }
+    this.faiscas.forEach((f) => {
+      if (f.vida > 0) {
+        f.vida -= delta;
+        f.vy -= 18 * delta;
+        f.mesh.position.x += f.vx * delta;
+        f.mesh.position.y = Math.max(0.05, f.mesh.position.y + f.vy * delta);
+        f.mesh.position.z += f.vz * delta;
+        if (f.vida <= 0) f.mesh.visible = false;
+      }
+    });
+    const vel = estado.jogador.velocidadeKmh || 0;
+    const nitro = estado.nitro.ativo;
+    const avanco = (vel / 100) * 0.58;
+    const reciclar = (obj) => { obj.position.z += avanco; if (obj.position.z > 16) obj.position.z -= 192; };
+    this.faixasPista.forEach(reciclar);
+    this.zebras.forEach(reciclar);
+    this.predios.forEach(reciclar);
+    this.postes.forEach(reciclar);
+    const alvoX = POSICAO_X_FAIXAS[estado.jogador.faixa] ?? 0;
+    const diffX = alvoX - this.carroGroup.position.x;
+    this.carroGroup.position.x += diffX * 0.2;
+    this.carroGroup.rotation.z = -diffX * 0.12;
+    this.carroGroup.rotation.y = diffX * 0.04;
+    this.carroGroup.visible = estado.jogador.atordoado ? Math.floor(this.tempo * 10) % 2 === 0 : true;
+    this.escudoMesh.visible = Boolean(estado.jogador.protegido);
+    animarRodasENitro(this.carroGroup, vel, nitro, delta);
+    estado.adversarios.forEach((bot, idx) => {
+      const m = this.poolBots[idx];
+      if (!m) return;
+      const dZ = (estado.jogador.x - bot.x) * 0.85;
+      if (dZ > -130 && dZ < 16) {
+        m.visible = true;
+        const alvoBotX = POSICAO_X_FAIXAS[bot.faixa];
+        m.position.x += (alvoBotX - m.position.x) * 0.22;
+        m.position.y = 0;
+        m.position.z = 1.5 + dZ;
+        m.rotation.y = bot.atordoado ? Math.sin(this.tempo * 18) * 0.35 : 0;
+        // Acende chamas de nitro nos rivais também!
+        animarRodasENitro(m, bot.velocidadeAtual || vel * 0.92, Boolean(bot.nitroAtivo), delta);
+      } else {
+        m.visible = false;
+      }
+    });
+    this.poolCaixas.forEach((m) => { m.visible = false; });
+    estado.caixasPista.forEach((c, idx) => {
+      const m = this.poolCaixas[idx];
+      const dZ = (estado.jogador.x - c.x) * 0.85;
+      if (m && c.ativa && dZ > -130 && dZ < 12) {
+        m.visible = true;
+        m.position.set(POSICAO_X_FAIXAS[c.faixa], 0.85, 1.5 + dZ);
+        m.rotation.y += 0.04;
+      }
+    });
+    this.poolArmadilhas.forEach((m) => { m.visible = false; });
+    (estado.armadilhasPista || []).forEach((a, idx) => {
+      const m = this.poolArmadilhas[idx];
+      const dZ = (estado.jogador.x - a.x) * 0.85;
+      if (m && dZ > -130 && dZ < 12) {
+        m.visible = true;
+        m.position.set(POSICAO_X_FAIXAS[a.faixa], 0.35, 1.5 + dZ);
+      }
+    });
+    const fovAlvo = nitro ? 76 : 60 + (vel / 420) * 6;
+    this.camera.fov += (fovAlvo - this.camera.fov) * 0.12;
+    this.shake = Math.max(0, this.shake - delta * 1.8);
+    const tremorX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    const tremorY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    this.camera.position.x += (this.carroGroup.position.x * 0.58 + tremorX - this.camera.position.x) * 0.14;
+    this.camera.position.y = 2.85 + tremorY;
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+  }
+  redimensionar() {
+    if (!this.container) return;
+    const w = this.container.clientWidth || 1100;
+    const h = this.container.clientHeight || 540;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+}
+=== MAIN_PARTE1.JS ===
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  iniciarCorrida,
+  atualizarCorrida,
+  processarAcertoQuiz,
+  processarErroQuiz,
+  ativarNitro,
+  mudarFaixaJogador,
+  usarItemJogador,
+  definirPedaisJogador
+} from "../game/corrida.js";
+import { BANCO_PERGUNTAS, VOLTAS_INFO } from "../game/quiz.js";
+import { LISTA_CARROS } from "../game/carros3D.js";
+import { MotorPista3D, PreviewGaragem3D } from "./motor3d.js";
+const e = React.createElement;
+function VelocimetroRealista({ velocidade, nitroAtivo }) {
+  const maxVel = 420;
+  const pct = Math.min(1, Math.max(0, velocidade / maxVel));
+  const anguloPonteiro = -130 + pct * 260;
+  const marcha = velocidade === 0 ? "N" : Math.min(6, Math.ceil(velocidade / 68));
+  const rpmPct = velocidade === 0 ? 0.12 : ((velocidade % 68) / 68) * 0.78 + 0.22;
+  const corteGiro = rpmPct > 0.86 || nitroAtivo;
+  const marcas = [0, 60, 120, 180, 240, 300, 360, 420];
+  return e("div", {
+    style: {
+      position: "relative",
+      width: "164px",
+      height: "164px",
+      borderRadius: "50%",
+      background: "radial-gradient(circle at 50% 50%, #0f172a 55%, #030712 100%)",
+      border: corteGiro ? "3px solid #ff3d00" : "3px solid #00e5ff",
+      boxShadow: corteGiro ? "0 0 24px rgba(255,61,0,0.75)" : "0 0 20px rgba(0,229,255,0.45)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      userSelect: "none"
+    }
+  },
+    e("svg", { viewBox: "0 0 200 200", style: { position: "absolute", inset: 0, width: "100%", height: "100%" } },
+      // Arco externo de RPM
+      e("circle", {
+        cx: "100", cy: "100", r: "88", fill: "none",
+        stroke: "rgba(148,163,184,0.2)", strokeWidth: "8",
+        strokeDasharray: "400 560", transform: "rotate(140 100 100)"
+      }),
+      e("circle", {
+        cx: "100", cy: "100", r: "88", fill: "none",
+        stroke: corteGiro ? "#ff3d00" : "#00e5ff", strokeWidth: "8",
+        strokeDasharray: `${pct * 400} 560`, transform: "rotate(140 100 100)"
+      }),
+      // NÃºmeros do mostrador
+      marcas.map((m, idx) => {
+        const ang = (-130 + (idx / (marcas.length - 1)) * 260 - 90) * (Math.PI / 180);
+        const tx = 100 + Math.cos(ang) * 66;
+        const ty = 100 + Math.sin(ang) * 66;
+        return e("text", {
+          key: m, x: tx, y: ty, fill: m >= 360 ? "#ff4d6d" : "#cbd5e1",
+          fontSize: "11", fontWeight: "800", textAnchor: "middle", dominantBaseline: "middle"
+        }, m);
+      }),
+      // Ponteiro realista
+      e("g", { transform: `rotate(${anguloPonteiro} 100 100)` },
+        e("polygon", { points: "97,108 103,108 100,24", fill: corteGiro ? "#ff3d00" : "#facc15" })
+      ),
+      e("circle", { cx: "100", cy: "100", r: "11", fill: "#1e293b", stroke: "#00e5ff", strokeWidth: "2" })
+    ),
+    // Visor digital central
+    e("div", { style: { position: "relative", zIndex: 2, textAlign: "center", marginTop: "46px" } },
+      e("div", {
+        style: {
+          display: "inline-block", padding: "1px 7px", borderRadius: "5px",
+          background: corteGiro ? "#ff3d00" : "#0284c7", color: "#fff",
+          fontSize: "11px", fontWeight: "900", marginBottom: "2px"
+        }
+      }, `M${marcha}`),
+      e("div", { style: { fontSize: "22px", fontWeight: "900", color: "#fff", lineHeight: "1" } }, velocidade),
+      e("div", { style: { fontSize: "8px", color: "#94a3b8", fontWeight: "800", letterSpacing: "1px" } }, "KM/H")
+    )
+  );
+}
+function AppCodeRace() {
+  const [pausado, setPausado] = useState(false);
+  const [perguntas, setPerguntas] = useState(BANCO_PERGUNTAS);
+  const [ranking, setRanking] = useState([]);
+  const [nomeAluno, setNomeAluno] = useState("");
+  const [novaPergunta, setNovaPergunta] = useState({
+    enunciado: "",
+    alt0: "",
+    alt1: "",
+    alt2: "",
+    alt3: "",
+    correta: 0
+  });
+
+  const API_URL = "http://localhost:3000";
+
+  
+  const carregarDadosBackend = async () => {
+    try {
+      const [resPerguntas, resRanking] = await Promise.all([
+        fetch(`${API_URL}/perguntas`),
+        fetch(`${API_URL}/ranking`)
+      ]);
+      if (resPerguntas.ok) {
+        const dadosP = await resPerguntas.json();
+        if (dadosP.length > 0) setPerguntas(dadosP);
+      }
+      if (resRanking.ok) {
+        const dadosR = await resRanking.json();
+        setRanking(dadosR);
+      }
+    } catch (err) {
+      console.warn("Backend offline, usando perguntas locais:", err);
+    }
+  };
+
+  useEffect(() => {
+    carregarDadosBackend();
+  }, []);
+
+  
+  const cadastrarPergunta = async (ev) => {
+    ev.preventDefault();
+    const payload = {
+      enunciado: novaPergunta.enunciado,
+      alternativas: [novaPergunta.alt0, novaPergunta.alt1, novaPergunta.alt2, novaPergunta.alt3],
+      correta: Number(novaPergunta.correta)
+    };
+
+    try {
+      const res = await fetch(`${API_URL}/perguntas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        alert("Pergunta cadastrada com sucesso!");
+        setNovaPergunta({ enunciado: "", alt0: "", alt1: "", alt2: "", alt3: "", correta: 0 });
+        carregarDadosBackend();
+      }
+    } catch (err) {
+      alert("Erro ao conectar com o servidor.");
+    }
+  };
+
+  
+  const salvarResultadoCorrida = async (resultado) => {
+    try {
+      await fetch(`${API_URL}/ranking`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aluno: nomeAluno || "Piloto AnÃ´nimo",
+          posicao: resultado.posicao || hud.posicao,
+          tempo: resultado.tempoSegundos ? `${resultado.tempoSegundos}s` : "0s",
+          acertos: resultado.acertos || 0
+        })
+      });
+      carregarDadosBackend();
+    } catch (err) {
+      console.error("Erro ao salvar ranking:", err);
+    }
+  };
+
+  const [tela, setTela] = useState("INICIO");
+  const [carroSelecionado, setCarroSelecionado] = useState(0);
+  const [indicePergunta, setIndicePergunta] = useState(0);
+  const [feedbackQuiz, setFeedbackQuiz] = useState(null);
+  const [alerta, setAlerta] = useState("");
+  const [resultadoFinal, setResultadoFinal] = useState(null);
+  const [pedal, setPedal] = useState({ acelerar: false, frear: false });
+  const [hud, setHud] = useState({
+    posicao: 22,
+    velocidade: 0,
+    vida: 100,
+    vidaMax: 100,
+    km: "0.00 / 8.00 km",
+    progresso: 0,
+    nitroCarga: 25,
+    nitroAtivo: false,
+    item: null,
+    largada: null
+  });
+  const motorRef = useRef(null);
+  const previewRef = useRef(null);
+  const animRef = useRef(null);
+  const teclasRef = useRef({ acelerar: false, frear: false });
+  const dispararAlerta = (msg) => {
+    setAlerta(msg);
