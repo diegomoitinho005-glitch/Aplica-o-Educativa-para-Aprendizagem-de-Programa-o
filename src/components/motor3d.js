@@ -154,7 +154,7 @@ function prepararCarro(obj) {
   raiz.add(pivo);
 
   const frente = detectarFrente(raiz);
-  pivo.rotation.y = frente > 0 ? Math.PI : 0;
+  pivo.rotation.y = Math.PI;
   raiz.updateMatrixWorld(true);
 
   let box = new THREE.Box3().setFromObject(raiz);
@@ -938,3 +938,4 @@ export class MotorPista3D {
     if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
   }
 }
+
