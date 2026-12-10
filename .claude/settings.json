@@ -1,0 +1,10 @@
+﻿{
+  "permissions": {
+    "deny": [
+      "Read(node_modules/**)",
+      "Read(*.txt)",
+      "Read(*.sqlite)",
+      "Read(package-lock.json)"
+    ]
+  }
+}
