@@ -13,7 +13,7 @@ async function importarLib(nome, global) {
 const THREE = await importarLib('three', 'THREE');
 
 /* 'auto' detecta a frente do modelo; use '+z' ou '-z' para forçar se algum carro aparecer de ré. */
-const FRENTE_DO_MODELO = 'auto';
+const FRENTE_DO_MODELO = '+z';
 const COMPRIMENTO_ALVO = 4.4;
 const LARGURA_ESTRADA = 11.2;
 const COR_FOG = 0x2b0f54;
@@ -866,8 +866,8 @@ export class MotorPista3D {
     const ox = (Math.random() - 0.5) * s;
     const oy = (Math.random() - 0.5) * s;
 
-    cam.position.set(this.camX + ox, 3.3 + (bullet ? -0.35 : 0) + oy, -j.z + this.camDist);
-    cam.lookAt(j.x * 0.75, 1.2, -j.z - 22);
+    cam.position.set(this.camX + ox, 3.3 + (bullet ? -0.35 : 0) + oy, -j.z - this.camDist);
+    cam.lookAt(j.x * 0.75, 1.2, -j.z + 10);
     if (this.shake > 0.05) cam.rotateZ((Math.random() - 0.5) * this.shake * 0.05);
     cam.rotateZ(-(j.vx || 0) * 0.0035);
   }
@@ -938,6 +938,8 @@ export class MotorPista3D {
     if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
   }
 }
+
+
 
 
 
