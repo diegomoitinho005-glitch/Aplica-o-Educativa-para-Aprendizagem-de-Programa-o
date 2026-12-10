@@ -1,4 +1,4 @@
-import { LISTA_CARROS } from '../game/carros3D.js';
+﻿import { LISTA_CARROS } from '../game/carros3D.js';
 import { BANCO_PERGUNTAS } from '../game/quiz.js';
 import { PreviewGaragem3D, MotorPista3D } from './motor3d.js';
 import {
@@ -50,7 +50,7 @@ async function obterCreateRoot() {
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 const h = React.createElement;
 
-const API = (typeof window !== 'undefined' && window.CODERACE_API) || 'http://localhost:3000';
+const API = (typeof window !== 'undefined' && window.CODERACE_API) || (import.meta.env.VITE_API_URL || '');
 const PIN_PROFESSOR = '1234';
 
 async function api(caminho, opcoes) {
@@ -590,6 +590,128 @@ function Garagem({ prog, msg, onJogar, onComprar, onNitro, onNome, onProfessor }
 /* Área do Professor                                                    */
 /* ------------------------------------------------------------------ */
 
+function PainelProfessores({ api }) {
+  const [profs, setProfs] = useState([]);
+  const [nome, setNome] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [editId, setEditId] = useState(null);
+  const [msgProf, setMsgProf] = useState('');
+
+  const carregarProfs = useCallback(async () => {
+    try {
+      const dados = await api('/professores');
+      setProfs(Array.isArray(dados) ? dados : []);
+    } catch (_) {
+      setProfs([]);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    carregarProfs();
+  }, [carregarProfs]);
+
+  const limpar = () => {
+    setEditId(null);
+    setNome('');
+    setEmail('');
+    setSenha('');
+  };
+
+  const salvar = async (ev) => {
+    ev.preventDefault();
+    setMsgProf('');
+    if (!nome.trim() || !email.trim() || !senha) {
+      setMsgProf('Preencha nome, e-mail e senha.');
+      return;
+    }
+    try {
+      const url = editId ? '/professores/' + encodeURIComponent(editId) : '/professores';
+      const method = editId ? 'PUT' : 'POST';
+      await api(url, {
+        method,
+        body: JSON.stringify({ nome: nome.trim(), email: email.trim(), senha })
+      });
+      setMsgProf(editId ? 'Professor atualizado com sucesso.' : 'Professor cadastrado com sucesso.');
+      limpar();
+      await carregarProfs();
+    } catch (err) {
+      setMsgProf(err.message || 'Erro ao salvar professor.');
+    }
+  };
+
+  const editar = (p) => {
+    setEditId(p.id);
+    setNome(p.nome || '');
+    setEmail(p.email || '');
+    setSenha(p.senha || '');
+  };
+
+  const remover = async (id) => {
+    setMsgProf('');
+    try {
+      await api('/professores/' + encodeURIComponent(id), { method: 'DELETE' });
+      setMsgProf('Professor removido.');
+      if (editId === id) limpar();
+      await carregarProfs();
+    } catch (err) {
+      setMsgProf(err.message || 'Erro ao remover professor.');
+    }
+  };
+
+  return h('div', { className: 'card', style: { marginTop: '16px' } },
+    h('h2', null, editId ? 'Editar Professor' : 'Professores Cadastrados (' + profs.length + ')'),
+    msgProf ? h('div', { className: 'aviso', style: { marginBottom: '10px' } }, msgProf) : null,
+    h('form', { onSubmit: salvar, style: { display: 'grid', gap: '8px', marginBottom: '14px' } },
+      h('input', {
+        type: 'text',
+        placeholder: 'Nome do professor',
+        value: nome,
+        onChange: (ev) => setNome(ev.target.value)
+      }),
+      h('input', {
+        type: 'email',
+        placeholder: 'E-mail do professor',
+        value: email,
+        onChange: (ev) => setEmail(ev.target.value)
+      }),
+      h('input', {
+        type: 'password',
+        placeholder: 'Senha',
+        value: senha,
+        onChange: (ev) => setSenha(ev.target.value)
+      }),
+      h('div', null,
+        h('button', { type: 'submit', className: 'btn verde' }, editId ? 'Salvar Alteração' : '+ Adicionar Professor'),
+        editId ? h('button', { type: 'button', className: 'btn', style: { marginLeft: '8px' }, onClick: limpar }, 'Cancelar') : null
+      )
+    ),
+    h('table', { style: { width: '100%', borderCollapse: 'collapse' } },
+      h('thead', null,
+        h('tr', null,
+          h('th', null, 'Nome'),
+          h('th', null, 'E-mail'),
+          h('th', null, 'Senha'),
+          h('th', null, 'Ações')
+        )
+      ),
+      h('tbody', null,
+        profs.map((p, i) =>
+          h('tr', { key: p.id || i },
+            h('td', null, p.nome),
+            h('td', null, p.email),
+            h('td', null, '••••••'),
+            h('td', null,
+              h('button', { type: 'button', className: 'btn', onClick: () => editar(p) }, 'Editar'),
+              h('button', { type: 'button', className: 'btn perigo', style: { marginLeft: '6px' }, onClick: () => remover(p.id) }, 'Excluir')
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
 function AreaProfessor({ onVoltar, onMudou }) {
   const [lista, setLista] = useState([]);
   const [ranking, setRanking] = useState([]);
@@ -758,7 +880,7 @@ function AreaProfessor({ onVoltar, onMudou }) {
       h(
         'div',
         { className: 'painel' },
-        h('h2', null, 'Ranking dos Alunos'),
+        h(PainelProfessores, { api }), h('h2', null, 'Ranking dos Alunos'),
         ranking.length === 0
           ? h('div', { className: 'hud-mini' }, 'Ainda não há resultados registrados.')
           : h(
