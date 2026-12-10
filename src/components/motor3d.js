@@ -867,7 +867,7 @@ export class MotorPista3D {
     const oy = (Math.random() - 0.5) * s;
 
     cam.position.set(this.camX + ox, 4.5 + (bullet ? -0.35 : 0) + oy, -j.z - this.camDist);
-    cam.lookAt(j.x * 0.75, 1.6, -j.z + 10);
+    cam.lookAt(j.x, 1.3, -j.z - 4);
     if (this.shake > 0.05) cam.rotateZ((Math.random() - 0.5) * this.shake * 0.05);
     cam.rotateZ(-(j.vx || 0) * 0.0035);
   }
@@ -938,6 +938,7 @@ export class MotorPista3D {
     if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
   }
 }
+
 
 
 
