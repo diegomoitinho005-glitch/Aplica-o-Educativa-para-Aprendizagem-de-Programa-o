@@ -846,7 +846,7 @@ export class MotorPista3D {
     const nitro = j.nitroAtivo || j.turbo > 0;
     const k = dt > 0 ? 1 - Math.exp(-6 * dt) : 0;
 
-    const distAlvo = nitro ? 10.6 : bullet ? 7.2 : 8.8;
+    const distAlvo = nitro ? 12.0 : bullet ? 8.0 : 10.0;
     this.camDist += (distAlvo - this.camDist) * k;
     this.camX += (j.x * 0.6 - this.camX) * k;
 
@@ -866,8 +866,8 @@ export class MotorPista3D {
     const ox = (Math.random() - 0.5) * s;
     const oy = (Math.random() - 0.5) * s;
 
-    cam.position.set(this.camX + ox, 3.3 + (bullet ? -0.35 : 0) + oy, -j.z - this.camDist);
-    cam.lookAt(j.x * 0.75, 1.2, -j.z + 10);
+    cam.position.set(this.camX + ox, 4.5 + (bullet ? -0.35 : 0) + oy, -j.z - this.camDist);
+    cam.lookAt(j.x * 0.75, 1.6, -j.z + 10);
     if (this.shake > 0.05) cam.rotateZ((Math.random() - 0.5) * this.shake * 0.05);
     cam.rotateZ(-(j.vx || 0) * 0.0035);
   }
@@ -938,6 +938,8 @@ export class MotorPista3D {
     if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
   }
 }
+
+
 
 
 
